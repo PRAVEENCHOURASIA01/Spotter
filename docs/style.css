@@ -130,8 +130,7 @@ h3 { font-size: 19px; font-weight: 650; }
 .support .copy { padding: 3px 13px; margin-left: 6px; }
 .support figure { margin: 0; padding: 18px; border-radius: 24px; background: #fff; color: #17201d; text-align: center; font-size: 15px; box-shadow: 0 0 0 1px var(--rim); }
 .support img { display: block; margin-bottom: 8px; }
-@media (hover: hover) { #pay { display: none; } }
-@media (hover: none) and (max-width: 700px) { .support { grid-template-columns: minmax(0, 1fr); } .support figure { display: none; } }
+@media (hover: none) and (max-width: 700px) { .support { grid-template-columns: minmax(0, 1fr); } .support figure { justify-self: center; } }
 footer { padding-top: 90px; padding-bottom: 44px; color: var(--soft); font-size: 15px; }
 .systems p, dialog p { color: var(--soft); font-size: 15px; margin: 12px 0 0; }
 .command { margin: 10px 0 6px; padding: 14px; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); display: grid; gap: 12px; justify-items: start; }

@@ -35,7 +35,6 @@ document.addEventListener("click", async event => {
 const upi = "9301650119@ybl";
 if (upi) {
   document.getElementById("upi").textContent = upi;
-  document.getElementById("pay").href = `upi://pay?pa=${upi}&pn=Tidy%20Downloads&cu=INR&tn=Support%20Tidy%20Downloads`;
   document.getElementById("code").src = "demo/support/any.svg";
   document.getElementById("support").hidden = false;
 }
