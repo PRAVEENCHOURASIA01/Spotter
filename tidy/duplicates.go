@@ -8,9 +8,13 @@ import (
 	"strings"
 )
 
-var copyMark = regexp.MustCompile(`(?i)( ?\(\d+\)| - copy( ?\(\d+\))?| copy( \d+)?)$`)
+// What browsers, Finder and File Explorer add to the name of another copy.
+var copyMark = regexp.MustCompile(`^(.+?)(?: ?\(\d+\)| - copy(?: ?\(\d+\))?| copy(?: \d+)?)$`)
 
-// Duplicates returns groups of files in Downloads with exactly the same content.
+// Safari and Finder can add only a number. People do that too ("Invoice-2"), so it counts only when the plain name is there.
+var numberMark = regexp.MustCompile(`^(.+)[- ]\d{1,3}$`)
+
+// Duplicates returns groups of files in Downloads with the same name and exactly the same content.
 // The first name in each group is the one worth keeping.
 func (l *Library) Duplicates() ([][]string, error) {
 	l.scanning.Lock()
@@ -45,10 +49,7 @@ func (l *Library) Duplicates() ([][]string, error) {
 			byContent[string(sum)] = append(byContent[string(sum)], f)
 		}
 		for _, group := range byContent {
-			if len(group) > 1 {
-				sort.Slice(group, func(i, j int) bool { return better(group[i], group[j]) })
-				groups = append(groups, group)
-			}
+			groups = append(groups, sameName(group)...)
 		}
 	}
 	l.hashes = hashes
@@ -70,17 +71,55 @@ func (l *Library) Duplicates() ([][]string, error) {
 	return names, nil
 }
 
-// better prefers "photo.png" over "photo (1).png", then the older file.
-func better(a, b File) bool {
-	marked := func(f File) bool { return copyMark.MatchString(strings.TrimSuffix(f.Name, filepath.Ext(f.Name))) }
-	if marked(a) != marked(b) {
-		return !marked(a)
+// sameName splits files with equal content into groups that also share a name, best one to keep first.
+func sameName(files []File) [][]File {
+	names := map[string]bool{}
+	for _, f := range files {
+		names[original(f.Name)] = true
 	}
-	if a.Modified != b.Modified {
-		return a.Modified < b.Modified
+	byName := map[string][]File{}
+	for _, f := range files {
+		name := original(f.Name)
+		stem, ext := split(name)
+		if m := numberMark.FindStringSubmatch(stem); m != nil && names[m[1]+ext] {
+			name = m[1] + ext
+		}
+		byName[name] = append(byName[name], f)
 	}
-	if len(a.Name) != len(b.Name) {
-		return len(a.Name) < len(b.Name)
+	groups := [][]File{}
+	for name, group := range byName {
+		if len(group) < 2 {
+			continue
+		}
+		sort.Slice(group, func(i, j int) bool {
+			a, b := group[i], group[j]
+			if plain := strings.ToLower(a.Name) == name; plain != (strings.ToLower(b.Name) == name) {
+				return plain
+			}
+			if a.Modified != b.Modified {
+				return a.Modified < b.Modified
+			}
+			return a.Name < b.Name
+		})
+		groups = append(groups, group)
 	}
-	return a.Name < b.Name
+	return groups
+}
+
+// original turns "Photo (1).png" into "photo.png".
+func original(name string) string {
+	stem, ext := split(strings.ToLower(name))
+	for m := copyMark.FindStringSubmatch(stem); m != nil; m = copyMark.FindStringSubmatch(stem) {
+		stem = m[1]
+	}
+	return stem + ext
+}
+
+func split(name string) (stem, ext string) {
+	ext = filepath.Ext(name)
+	stem = strings.TrimSuffix(name, ext)
+	if strings.HasSuffix(stem, ".tar") {
+		return strings.TrimSuffix(stem, ".tar"), ".tar" + ext
+	}
+	return stem, ext
 }

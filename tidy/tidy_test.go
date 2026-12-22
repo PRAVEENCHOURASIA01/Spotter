@@ -244,13 +244,15 @@ func TestDuplicates(t *testing.T) {
 	}
 	hour("myimage(1).png", "same picture", 3)
 	hour("myimage.png", "same picture", 1)
+	hour("MyImage (2).png", "same picture", 2)
 	hour("renamed.png", "same picture", 2)
+	hour("myimage.jpg", "same picture", 2)
 	hour("other image.png", "SAME PICTURE", 2)
 	hour("report - Copy.pdf", "a longer report than the picture", 9)
 	hour("report.pdf", "a longer report than the picture", 1)
 	hour("empty 1.txt", "", 1)
 	hour("empty 2.txt", "", 1)
-	want := [][]string{{"report.pdf", "report - Copy.pdf"}, {"renamed.png", "myimage.png", "myimage(1).png"}}
+	want := [][]string{{"report.pdf", "report - Copy.pdf"}, {"myimage.png", "myimage(1).png", "MyImage (2).png"}}
 	got, err := l.Duplicates()
 	if err != nil {
 		t.Fatal(err)
@@ -261,6 +263,36 @@ func TestDuplicates(t *testing.T) {
 	got, _ = l.Duplicates()
 	sort.Slice(got, func(i, j int) bool { return len(got[i]) < len(got[j]) })
 	same(t, len(got[0])+len(got[1]), 4)
+}
+
+func TestDuplicatesNeedTheSameName(t *testing.T) {
+	for _, c := range []struct {
+		names []string
+		want  [][]string
+	}{
+		{[]string{"a.png", "b.png"}, [][]string{}},
+		{[]string{"a.png", "a.jpg"}, [][]string{}},
+		{[]string{"Invoice-1.pdf", "Invoice-2.pdf"}, [][]string{}},
+		{[]string{"Invoice 1.pdf", "Invoice 2.pdf"}, [][]string{}},
+		{[]string{"photo.png", "photo-1.png", "photo 2.png"}, [][]string{{"photo.png", "photo 2.png", "photo-1.png"}}},
+		{[]string{"a (1).png", "a (2).png"}, [][]string{{"a (1).png", "a (2).png"}}},
+		{[]string{"a.png", "a (1) (1).png"}, [][]string{{"a.png", "a (1) (1).png"}}},
+		{[]string{"a.png", "a copy.png", "a copy 2.png"}, [][]string{{"a.png", "a copy 2.png", "a copy.png"}}},
+		{[]string{"a.tar.gz", "a (1).tar.gz"}, [][]string{{"a.tar.gz", "a (1).tar.gz"}}},
+		{[]string{"a.png", "a (1).png", "b.png", "b (1).png"}, [][]string{{"a.png", "a (1).png"}, {"b.png", "b (1).png"}}},
+	} {
+		l, _ := setup(t)
+		when := time.Now()
+		for _, name := range c.names {
+			write(t, filepath.Join(l.Downloads, name), "same")
+			os.Chtimes(filepath.Join(l.Downloads, name), when, when)
+		}
+		got, err := l.Duplicates()
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(t, got, c.want)
+	}
 }
 
 func TestNewVersion(t *testing.T) {

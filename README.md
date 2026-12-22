@@ -17,7 +17,7 @@ curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
 - A move never replaces another file. If the name is taken, the file gets a number. If the very same file is already there, the one in Downloads goes to the Trash.
 - Moving to another drive makes a copy there, then puts the original in the Trash.
 - Delete moves files from Downloads to the Trash or Recycle Bin.
-- Duplicates are files with exactly the same content. Only files directly in Downloads are compared, so files used by other apps are never suggested.
+- Duplicates are files with the same name and exactly the same content. `photo.png` and `photo (1).png` count as the same name. Only files directly in Downloads are compared, so files used by other apps are never suggested.
 - Folders inside Downloads can be moved and deleted whole. Hidden files and unfinished downloads are not shown.
 - The app goes online only to ask GitHub, once each time it opens, whether there is a newer version.
 

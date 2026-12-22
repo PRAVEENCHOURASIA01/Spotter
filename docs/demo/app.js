@@ -224,14 +224,14 @@ function draw() {
   $("subtitle").textContent = duplicates ? (spare.length ? `${copies(spare.length)}, ${freed}` : "") : shown.length ? `${files(shown.length, shown.map(file => file.name))}, ${size(total(shown))}` : "";
   const parts = [];
   if (failure) parts.push(empty("Can't open Downloads", failure));
-  else if (duplicates && !twins) parts.push(empty("Looking for duplicates…", "Comparing what is inside each file, not just its name."));
-  else if (duplicates && !source.length) parts.push(empty("No duplicates", "Every file in Downloads is different."));
+  else if (duplicates && !twins) parts.push(empty("Looking for duplicates…", "Comparing the names and what is inside each file."));
+  else if (duplicates && !source.length) parts.push(empty("No duplicates", "No file in Downloads has an extra copy."));
   else if (!view.files.length) parts.push(empty("Downloads is empty", "Files you download will show up here."));
   else if (!source.length) parts.push(empty(`No ${kinds[open][1].toLowerCase()} left to sort`, "Go back to Downloads to see the rest."));
   else if (!shown.length) parts.push(empty("No matching files", `Nothing here has “${query.trim()}” in its name.`));
   else if (duplicates) {
     if (!words) parts.push(el("div", { className: "summary" },
-      el("p", { textContent: `${spare.length === 1 ? "This file has" : "These files have"} exactly the same content as one you keep. Removing ${spare.length === 1 ? "it" : "them"} frees ${freed}.` }),
+      el("p", { textContent: `${spare.length === 1 ? "This file has" : "These files have"} the same name and exactly the same content as one you keep. Removing ${spare.length === 1 ? "it" : "them"} frees ${freed}.` }),
       el("button", { className: "delete strong", onclick: () => ask(extras()) }, icon("trash"), el("span", { textContent: `Remove ${copies(spare.length)}` }))));
     parts.push(...groups.map(twinGroup));
   } else {
