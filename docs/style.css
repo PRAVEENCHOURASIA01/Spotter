@@ -111,6 +111,6 @@ dialog > button { border: 0; font: inherit; font-weight: 620; width: 100%; margi
   @media (prefers-reduced-motion: no-preference) { .try, .features article, #open { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; } }
 }
 @keyframes arrive { from { opacity: 0; transform: translateY(46px); } }
-@media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } .scene { height: 360px; } .features article, .features .wide { grid-column: 1 / -1; } }
+@media (max-width: 900px) { main { overflow-x: clip; } .hero { grid-template-columns: minmax(0, 1fr); } .scene { height: 360px; } .features article, .features .wide { grid-column: 1 / -1; } }
 @media (max-width: 700px) { .big, .try-top .button { display: none; } .little { display: inline; } p.little { display: block; } .buttons .button { flex: 1 1 100%; text-align: center; } .window { height: calc(560px * var(--scale)); } .window iframe { height: 560px; pointer-events: none; } .photo { width: 92px; height: 62px; } .sheet { zoom: .85; } .features article { padding: 22px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } .sizes span { transform: translateY(calc(var(--to) * 50px)); } .undo span { display: none; } }
