@@ -1,7 +1,9 @@
 package tidy
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,18 +11,24 @@ import (
 	"time"
 )
 
-func setup(t *testing.T, files ...string) Tidier {
+func setup(t *testing.T, files ...string) (Library, string) {
 	t.Helper()
-	tidier := Tidier{Dir: t.TempDir(), History: filepath.Join(t.TempDir(), "history")}
-	for _, name := range files {
-		write(t, tidier, name, name)
+	root := t.TempDir()
+	l := Library{Downloads: filepath.Join(root, "Downloads"), History: filepath.Join(root, "settings", "copies.json")}
+	pictures := filepath.Join(root, "Pictures")
+	for _, dir := range []string{l.Downloads, pictures} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return tidier
+	for _, name := range files {
+		write(t, filepath.Join(l.Downloads, name), name)
+	}
+	return l, pictures
 }
 
-func write(t *testing.T, tidier Tidier, name, content string) {
+func write(t *testing.T, path, content string) {
 	t.Helper()
-	path := filepath.Join(tidier.Dir, name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -29,174 +37,157 @@ func write(t *testing.T, tidier Tidier, name, content string) {
 	}
 }
 
-func snapshot(t *testing.T, dir string) map[string]string {
+func contents(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	found := map[string]string{}
-	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil || path == dir {
-			return err
-		}
-		name, _ := filepath.Rel(dir, path)
-		name = filepath.ToSlash(name)
-		if d.IsDir() {
-			found[name] = "folder"
-			return nil
-		}
-		content, err := os.ReadFile(path)
-		found[name] = string(content)
-		return err
-	})
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	found := map[string]string{}
+	for _, e := range entries {
+		data, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		found[e.Name()] = string(data)
 	}
 	return found
 }
 
-func names(t *testing.T, tidier Tidier) []string {
+func same(t *testing.T, got, want any) {
 	t.Helper()
-	items, err := tidier.Scan()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func send(t *testing.T, l Library, folder string, copied, already, problems int, names ...string) Result {
+	t.Helper()
+	r, err := l.Copy(names, folder)
+	if err != nil || r.Copied != copied || r.Already != already || len(r.Problems) != problems {
+		t.Fatalf("copy: %+v, %v", r, err)
+	}
+	return r
+}
+
+func find(t *testing.T, l Library, name string) File {
+	t.Helper()
+	files, err := l.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := []string{}
-	for _, item := range items {
-		list = append(list, item.Name)
-	}
-	return list
-}
-
-func apply(t *testing.T, tidier Tidier, list []string, moved, problems int) {
-	t.Helper()
-	result, err := tidier.Apply(list)
-	if err != nil || result.Moved != moved || len(result.Problems) != problems {
-		t.Fatalf("apply: %+v, %v", result, err)
-	}
-}
-
-func undo(t *testing.T, tidier Tidier, moved, problems int) {
-	t.Helper()
-	result, err := tidier.Undo()
-	if err != nil || result.Moved != moved || len(result.Problems) != problems {
-		t.Fatalf("undo: %+v, %v", result, err)
-	}
-}
-
-func TestApplyThenUndoRestoresEverything(t *testing.T) {
-	tidier := setup(t, "photo.JPG", "bill.pdf", "clip.mp4", "song.mp3", "a.tar.gz", "app.dmg", "no extension", "नमस्ते.png", "Work/keep.pdf")
-	before := snapshot(t, tidier.Dir)
-	apply(t, tidier, names(t, tidier), 8, 0)
-	after := snapshot(t, tidier.Dir)
-	for _, name := range []string{"Images/photo.JPG", "Images/नमस्ते.png", "Documents/bill.pdf", "Videos/clip.mp4", "Audio/song.mp3", "Archives/a.tar.gz", "Installers/app.dmg", "Other/no extension", "Work/keep.pdf"} {
-		if after[name] == "" {
-			t.Errorf("%s is missing", name)
+	for _, f := range files {
+		if f.Name == name {
+			return f
 		}
 	}
-	reopened := Tidier{Dir: tidier.Dir, History: tidier.History}
-	undo(t, reopened, 8, 0)
-	if got := snapshot(t, tidier.Dir); !reflect.DeepEqual(got, before) {
-		t.Fatalf("got %v, want %v", got, before)
+	t.Fatalf("%s is not listed", name)
+	return File{}
+}
+
+func TestCopyLeavesOriginalsAndUndoRemovesCopies(t *testing.T) {
+	l, pictures := setup(t, "a.png", "छुट्टी.jpg", "card.jpeg")
+	before := contents(t, l.Downloads)
+	r := send(t, l, pictures, 2, 0, 0, "a.png", "छुट्टी.jpg")
+	same(t, contents(t, l.Downloads), before)
+	same(t, contents(t, pictures), map[string]string{"a.png": "a.png", "छुट्टी.jpg": "छुट्टी.jpg"})
+	same(t, find(t, l, "a.png").CopiedTo, []string{pictures})
+	same(t, find(t, l, "card.jpeg").CopiedTo, []string{})
+	send(t, l, pictures, 0, 1, 0, "a.png")
+	undone, err := l.Undo(r.ID)
+	if err != nil || undone.Copied != 2 {
+		t.Fatalf("undo: %+v, %v", undone, err)
 	}
-	if reopened.CanUndo() {
-		t.Fatal("undo is still offered")
+	same(t, contents(t, pictures), map[string]string{})
+	same(t, contents(t, l.Downloads), before)
+}
+
+func TestCopyNeverReplacesAFile(t *testing.T) {
+	l, pictures := setup(t, "a.png")
+	write(t, filepath.Join(pictures, "a.png"), "a different picture")
+	send(t, l, pictures, 1, 0, 0, "a.png")
+	same(t, contents(t, pictures), map[string]string{"a.png": "a different picture", "a (2).png": "a.png"})
+}
+
+func TestUndoKeepsACopyThatMayBeTheOnlyOne(t *testing.T) {
+	l, pictures := setup(t, "gone.png", "edited.png")
+	r := send(t, l, pictures, 2, 0, 0, "gone.png", "edited.png")
+	os.Remove(filepath.Join(l.Downloads, "gone.png"))
+	write(t, filepath.Join(pictures, "edited.png"), "edited by hand")
+	undone, err := l.Undo(r.ID)
+	if err != nil || undone.Copied != 0 || len(undone.Problems) != 2 {
+		t.Fatalf("undo: %+v, %v", undone, err)
+	}
+	same(t, contents(t, pictures), map[string]string{"gone.png": "gone.png", "edited.png": "edited by hand"})
+}
+
+func TestFormats(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"a.PDF": {"pdf", "pdf"}, "a.jpg": {"jpeg", "image"}, "a.jpeg": {"jpeg", "image"}, "a.docx": {"docx", "document"},
+		"README": {"", "other"}, "a.xyz": {"xyz", "other"}, "Invoice No. 12 (final)": {"", "other"},
+	} {
+		format, kind := classify(name)
+		same(t, [2]string{format, kind}, want)
 	}
 }
 
-func TestSkipsHiddenAndUnfinishedFiles(t *testing.T) {
-	tidier := setup(t, ".DS_Store", "desktop.ini", "big.zip.crdownload", "film.mp4", "film.mp4.part", "ready.pdf", "Folder/x.txt")
-	if got := names(t, tidier); !reflect.DeepEqual(got, []string{"ready.pdf"}) {
-		t.Fatalf("got %v", got)
+func TestListSkipsFoldersHiddenAndUnfinished(t *testing.T) {
+	l, _ := setup(t, ".DS_Store", "desktop.ini", "big.zip.crdownload", "film.mp4", "film.mp4.part", "ready.pdf", "Folder/x.txt")
+	files, err := l.Files()
+	if err != nil || len(files) != 1 || files[0].Name != "ready.pdf" {
+		t.Fatalf("got %+v, %v", files, err)
 	}
 }
 
-func TestOnlyTickedFilesMove(t *testing.T) {
-	tidier := setup(t, "a.pdf", "b.pdf")
-	apply(t, tidier, []string{"a.pdf"}, 1, 0)
-	if got := names(t, tidier); !reflect.DeepEqual(got, []string{"b.pdf"}) {
-		t.Fatalf("got %v", got)
+func TestBadRequests(t *testing.T) {
+	l, pictures := setup(t, "a.png")
+	write(t, filepath.Join(filepath.Dir(l.Downloads), "secret.txt"), "x")
+	send(t, l, pictures, 0, 0, 3, "missing.png", "../secret.txt", "")
+	if _, err := l.Copy([]string{"a.png"}, l.Downloads); err == nil {
+		t.Fatal("copied into Downloads")
 	}
-}
-
-func TestNeverOverwrites(t *testing.T) {
-	tidier := setup(t)
-	write(t, tidier, "Documents/a.pdf", "old")
-	write(t, tidier, "a.pdf", "new")
-	apply(t, tidier, []string{"a.pdf"}, 1, 0)
-	write(t, tidier, "a.pdf", "newest")
-	undo(t, tidier, 1, 0)
-	want := map[string]string{"Documents": "folder", "Documents/a.pdf": "old", "a.pdf": "newest", "a (2).pdf": "new"}
-	if got := snapshot(t, tidier.Dir); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v", got)
-	}
-}
-
-func TestRenameRefusesToReplace(t *testing.T) {
-	tidier := setup(t, "a", "b")
-	err := renameWithoutReplacing(filepath.Join(tidier.Dir, "a"), filepath.Join(tidier.Dir, "b"))
-	if !os.IsExist(err) {
+	if _, err := l.Copy([]string{"a.png"}, filepath.Join(pictures, "none")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("got %v", err)
 	}
-	if got := snapshot(t, tidier.Dir); got["a"] != "a" || got["b"] != "b" {
-		t.Fatalf("got %v", got)
-	}
 }
 
-func TestUndoGoesBackOneApplyAtATime(t *testing.T) {
-	tidier := setup(t, "a.pdf")
-	apply(t, tidier, []string{"a.pdf"}, 1, 0)
-	write(t, tidier, "b.pdf", "b")
-	apply(t, tidier, []string{"b.pdf"}, 1, 0)
-	undo(t, tidier, 1, 0)
-	if got := names(t, tidier); !reflect.DeepEqual(got, []string{"b.pdf"}) {
-		t.Fatalf("got %v", got)
+func TestPlainCopyKeepsDateAndRefusesToReplace(t *testing.T) {
+	l, pictures := setup(t, "a.png")
+	from := filepath.Join(l.Downloads, "a.png")
+	old := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	os.Chtimes(from, old, old)
+	info, _ := os.Stat(from)
+	temp := filepath.Join(pictures, "temp")
+	write(t, temp, "new")
+	write(t, filepath.Join(pictures, "taken.png"), "taken")
+	if err := renameWithoutReplacing(temp, filepath.Join(pictures, "taken.png")); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("got %v", err)
 	}
-	undo(t, tidier, 1, 0)
-	if got := names(t, tidier); !reflect.DeepEqual(got, []string{"a.pdf", "b.pdf"}) {
-		t.Fatalf("got %v", got)
-	}
-}
-
-func TestMissingFilesAreReported(t *testing.T) {
-	tidier := setup(t, "a.pdf", "b.pdf")
-	apply(t, tidier, []string{"a.pdf", "b.pdf", "gone.pdf", "../outside.pdf"}, 2, 2)
-	os.Remove(filepath.Join(tidier.Dir, "Documents", "a.pdf"))
-	undo(t, tidier, 1, 1)
-}
-
-func TestInterruptedApplyCanBeUndone(t *testing.T) {
-	tidier := setup(t, "a.pdf", "b.pdf")
-	apply(t, tidier, []string{"a.pdf"}, 1, 0)
-	log, err := os.OpenFile(tidier.latest(), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
+	os.Remove(temp)
+	if err := copyFile(from, filepath.Join(pictures, "a.png"), info); err != nil {
 		t.Fatal(err)
 	}
-	record(log, entry{Op: "move", From: filepath.Join(tidier.Dir, "b.pdf"), To: filepath.Join(tidier.Dir, "Documents", "b.pdf")})
-	log.WriteString(`{"op":"mo`)
-	log.Close()
-	undo(t, tidier, 1, 0)
-	if got := names(t, tidier); !reflect.DeepEqual(got, []string{"a.pdf", "b.pdf"}) {
-		t.Fatalf("got %v", got)
-	}
+	copied, _ := os.Stat(filepath.Join(pictures, "a.png"))
+	same(t, copied.ModTime().Unix(), old.Unix())
+	same(t, contents(t, pictures), map[string]string{"a.png": "a.png", "taken.png": "taken"})
 }
 
-func TestFolderNameTakenByAFile(t *testing.T) {
-	tidier := setup(t, "Documents", "a.pdf")
-	apply(t, tidier, []string{"a.pdf"}, 0, 1)
-	if tidier.CanUndo() {
-		t.Fatal("undo offered when nothing moved")
-	}
+func TestDamagedHistoryIsIgnored(t *testing.T) {
+	l, pictures := setup(t, "a.png")
+	write(t, l.History, "{broken")
+	send(t, l, pictures, 1, 0, 0, "a.png")
+	same(t, find(t, l, "a.png").CopiedTo, []string{pictures})
 }
 
-func TestFiveThousandFilesAreQuick(t *testing.T) {
-	tidier := setup(t)
-	for i := range 5000 {
-		write(t, tidier, fmt.Sprintf("%d.pdf", i), "x")
+func TestTwoThousandFilesAreQuick(t *testing.T) {
+	l, pictures := setup(t)
+	names := []string{}
+	for i := range 2000 {
+		names = append(names, fmt.Sprintf("%d.png", i))
+		write(t, filepath.Join(l.Downloads, names[i]), "x")
 	}
-	list := names(t, tidier)
 	start := time.Now()
-	apply(t, tidier, list, 5000, 0)
-	undo(t, tidier, 5000, 0)
-	t.Logf("apply and undo took %s", time.Since(start))
-	if time.Since(start) > time.Minute {
+	send(t, l, pictures, 2000, 0, 0, names...)
+	find(t, l, "7.png")
+	t.Logf("copy and list took %s", time.Since(start))
+	if time.Since(start) > 30*time.Second {
 		t.Fatal("too slow")
 	}
 }

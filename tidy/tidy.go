@@ -1,10 +1,10 @@
 package tidy
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,10 +13,18 @@ import (
 	"time"
 )
 
-type Item struct {
-	Name     string `json:"name"`
-	Category string `json:"category"`
-	Size     int64  `json:"size"`
+type File struct {
+	Name     string   `json:"name"`
+	Format   string   `json:"format"`
+	Kind     string   `json:"kind"`
+	Size     int64    `json:"size"`
+	Modified int64    `json:"modified"`
+	CopiedTo []string `json:"copiedTo"`
+}
+
+type Place struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 type Problem struct {
@@ -25,51 +33,68 @@ type Problem struct {
 }
 
 type Result struct {
-	Moved    int       `json:"moved"`
+	ID       int64     `json:"id"`
+	Copied   int       `json:"copied"`
+	Already  int       `json:"already"`
 	Problems []Problem `json:"problems"`
 }
 
-type Tidier struct {
-	Dir     string
-	History string
+type Library struct {
+	Downloads string
+	History   string
 }
 
-type entry struct {
-	Op   string `json:"op"`
-	From string `json:"from,omitempty"`
-	To   string `json:"to,omitempty"`
+type sent struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"`
+	Copy     string `json:"copy"`
 }
 
-func (t Tidier) Scan() ([]Item, error) {
-	files, err := os.ReadDir(t.Dir)
+var unfinished = map[string]bool{
+	".crdownload": true, ".part": true, ".partial": true, ".download": true, ".opdownload": true, ".tmp": true, ".aria2": true,
+}
+
+func (l Library) Files() ([]File, error) {
+	entries, err := os.ReadDir(l.Downloads)
 	if err != nil {
 		return nil, err
 	}
 	names := map[string]bool{}
-	for _, f := range files {
-		names[strings.ToLower(f.Name())] = true
+	for _, e := range entries {
+		names[strings.ToLower(e.Name())] = true
 	}
-	items := []Item{}
-	for _, f := range files {
-		name := f.Name()
-		if !f.Type().IsRegular() || skip(name, names) {
+	copies := map[string][]sent{}
+	for _, s := range l.read() {
+		copies[s.Name] = append(copies[s.Name], s)
+	}
+	files := []File{}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || skip(name, names) {
 			continue
 		}
-		info, err := f.Info()
+		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		items = append(items, Item{Name: name, Category: CategoryOf(name), Size: info.Size()})
+		file := File{Name: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), CopiedTo: []string{}}
+		file.Format, file.Kind = classify(name)
+		for _, s := range copies[name] {
+			if s.matches(info) && exists(s.Copy) {
+				file.CopiedTo = append(file.CopiedTo, filepath.Dir(s.Copy))
+			}
+		}
+		files = append(files, file)
 	}
-	return items, nil
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Modified > files[j].Modified })
+	return files, nil
 }
 
 func skip(name string, names map[string]bool) bool {
 	lower := strings.ToLower(name)
-	if strings.HasPrefix(name, ".") || lower == "desktop.ini" || lower == "thumbs.db" {
-		return true
-	}
-	if unfinished[filepath.Ext(lower)] {
+	if strings.HasPrefix(name, ".") || lower == "desktop.ini" || lower == "thumbs.db" || unfinished[filepath.Ext(lower)] {
 		return true
 	}
 	for ext := range unfinished {
@@ -80,192 +105,178 @@ func skip(name string, names map[string]bool) bool {
 	return false
 }
 
-func (t Tidier) Apply(names []string) (Result, error) {
-	result := Result{Problems: []Problem{}}
-	items, err := t.Scan()
+func (l Library) Path(name string) (string, error) {
+	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, `/\`) {
+		return "", fs.ErrNotExist
+	}
+	path := filepath.Join(l.Downloads, name)
+	info, err := os.Lstat(path)
 	if err != nil {
-		return result, err
+		return "", err
 	}
-	available := map[string]Item{}
-	for _, item := range items {
-		available[item.Name] = item
+	if !info.Mode().IsRegular() {
+		return "", fs.ErrNotExist
 	}
-	if err := os.MkdirAll(t.History, 0o700); err != nil {
-		return result, err
-	}
-	path := filepath.Join(t.History, fmt.Sprintf("%020d.jsonl", time.Now().UnixNano()))
-	log, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return result, err
-	}
-	defer func() {
-		log.Close()
-		if result.Moved == 0 {
-			os.Remove(path)
-		}
-	}()
+	return path, nil
+}
 
+func (l Library) Copy(names []string, folder string) (Result, error) {
+	result := Result{ID: time.Now().UnixNano() / 1000, Problems: []Problem{}}
+	target, err := os.Stat(folder)
+	if err != nil {
+		return result, err
+	}
+	if !target.IsDir() {
+		return result, errors.New("That is not a folder.")
+	}
+	if downloads, err := os.Stat(l.Downloads); err == nil && os.SameFile(target, downloads) {
+		return result, errors.New("These files are already in Downloads. Choose a different folder.")
+	}
+	history := l.read()
 	for _, name := range names {
-		item, ok := available[name]
-		if !ok {
-			result.Problems = append(result.Problems, Problem{name, "It is no longer in the folder."})
-			continue
-		}
-		delete(available, name)
-		folder := filepath.Join(t.Dir, item.Category)
-		if err := os.Mkdir(folder, 0o755); err == nil {
-			if err := record(log, entry{Op: "folder", To: folder}); err != nil {
-				return result, err
-			}
-		} else if !errors.Is(err, fs.ErrExist) {
-			result.Problems = append(result.Problems, Problem{name, reason(err)})
-			continue
-		}
-		_, err := move(filepath.Join(t.Dir, name), filepath.Join(folder, name), log)
+		copied, err := l.copyOne(name, folder)
 		if err != nil {
 			result.Problems = append(result.Problems, Problem{name, reason(err)})
 			continue
 		}
-		result.Moved++
+		if copied == nil {
+			result.Already++
+			continue
+		}
+		copied.ID = result.ID
+		history = append(history, *copied)
+		result.Copied++
 	}
-	return result, nil
-}
-
-func (t Tidier) CanUndo() bool {
-	return t.latest() != ""
-}
-
-func (t Tidier) Undo() (Result, error) {
-	result := Result{Problems: []Problem{}}
-	path := t.latest()
-	if path == "" {
+	if result.Copied == 0 {
 		return result, nil
 	}
-	moves, folders, err := readHistory(path)
+	return result, l.write(history)
+}
+
+func (l Library) copyOne(name, folder string) (*sent, error) {
+	from, err := l.Path(name)
 	if err != nil {
-		return result, err
+		return nil, err
 	}
-	left := []entry{}
-	for i := len(moves) - 1; i >= 0; i-- {
-		m := moves[i]
-		name := filepath.Base(m.To)
-		if _, err := os.Lstat(m.To); errors.Is(err, fs.ErrNotExist) {
-			if _, err := os.Lstat(m.From); err != nil {
-				result.Problems = append(result.Problems, Problem{name, "It was moved, renamed or deleted after tidying."})
-			}
-			continue
-		}
-		if _, err := move(m.To, m.From, nil); err != nil {
-			result.Problems = append(result.Problems, Problem{name, reason(err)})
-			left = append([]entry{m}, left...)
-			continue
-		}
-		result.Moved++
+	info, err := os.Stat(from)
+	if err != nil {
+		return nil, err
 	}
-	if len(left) > 0 {
-		return result, rewrite(path, folders, left)
-	}
-	for _, f := range folders {
-		os.Remove(f.To)
-	}
-	return result, os.Remove(path)
-}
-
-func (t Tidier) latest() string {
-	files, _ := filepath.Glob(filepath.Join(t.History, "*.jsonl"))
-	if len(files) == 0 {
-		return ""
-	}
-	sort.Strings(files)
-	return files[len(files)-1]
-}
-
-func move(from, to string, log *os.File) (string, error) {
-	ext := filepath.Ext(to)
-	stem := strings.TrimSuffix(to, ext)
+	record := &sent{Name: name, Size: info.Size(), Modified: info.ModTime().UnixNano()}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
 	for n := 1; n < 10000; n++ {
-		target := to
+		target := filepath.Join(folder, name)
 		if n > 1 {
-			target = fmt.Sprintf("%s (%d)%s", stem, n, ext)
+			target = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, n, ext))
 		}
-		if _, err := os.Lstat(target); err == nil {
+		if there, err := os.Lstat(target); err == nil {
+			if record.matches(there) {
+				return nil, nil
+			}
 			continue
 		}
-		if log != nil {
-			if err := record(log, entry{Op: "move", From: from, To: target}); err != nil {
-				return "", err
-			}
-		}
-		err := renameWithoutReplacing(from, target)
-		if err == nil {
-			return target, nil
-		}
-		if log != nil {
-			if err := record(log, entry{Op: "cancel", To: target}); err != nil {
-				return "", err
-			}
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			return "", err
-		}
-	}
-	return "", errors.New("too many files share this name")
-}
-
-func record(log *os.File, e entry) error {
-	line, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
-	_, err = log.Write(append(line, '\n'))
-	return err
-}
-
-func readHistory(path string) (moves, folders []entry, err error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer file.Close()
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(nil, 1<<20)
-	for scanner.Scan() {
-		var e entry
-		if json.Unmarshal(scanner.Bytes(), &e) != nil {
+		err := copyFile(from, target, info)
+		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
-		switch e.Op {
-		case "move":
-			moves = append(moves, e)
-		case "folder":
-			folders = append(folders, e)
-		case "cancel":
-			if n := len(moves); n > 0 && moves[n-1].To == e.To {
-				moves = moves[:n-1]
-			}
-		}
+		record.Copy = target
+		return record, err
 	}
-	return moves, folders, scanner.Err()
+	return nil, errors.New("Too many files there share this name.")
 }
 
-func rewrite(path string, groups ...[]entry) error {
-	temp := path + ".new"
-	file, err := os.OpenFile(temp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+func copyFile(from, to string, info fs.FileInfo) error {
+	if done, err := cloneFile(from, to); done {
+		return err
+	}
+	source, err := os.Open(from)
 	if err != nil {
 		return err
 	}
-	for _, group := range groups {
-		for _, e := range group {
-			if err := record(file, e); err != nil {
-				file.Close()
-				return err
-			}
-		}
-	}
-	if err := file.Close(); err != nil {
+	defer source.Close()
+	temp, err := os.CreateTemp(filepath.Dir(to), ".tidy-copy-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(temp, path)
+	defer os.Remove(temp.Name())
+	_, err = io.Copy(temp, source)
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(temp.Name(), info.Mode().Perm()); err != nil {
+		return err
+	}
+	if err := os.Chtimes(temp.Name(), info.ModTime(), info.ModTime()); err != nil {
+		return err
+	}
+	return renameWithoutReplacing(temp.Name(), to)
+}
+
+func (l Library) Undo(id int64) (Result, error) {
+	result := Result{ID: id, Problems: []Problem{}}
+	left := []sent{}
+	for _, s := range l.read() {
+		if s.ID != id {
+			left = append(left, s)
+			continue
+		}
+		original, originalErr := os.Stat(filepath.Join(l.Downloads, s.Name))
+		copied, err := os.Lstat(s.Copy)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case originalErr != nil || !s.matches(original):
+			result.Problems = append(result.Problems, Problem{s.Name, "The copy was kept because the original in Downloads has changed or is gone."})
+			left = append(left, s)
+		case err != nil || !s.matches(copied):
+			result.Problems = append(result.Problems, Problem{s.Name, "The copy was kept because it has changed."})
+			left = append(left, s)
+		default:
+			if err := os.Remove(s.Copy); err != nil {
+				result.Problems = append(result.Problems, Problem{s.Name, reason(err)})
+				left = append(left, s)
+				continue
+			}
+			result.Copied++
+		}
+	}
+	return result, l.write(left)
+}
+
+func (s sent) matches(info fs.FileInfo) bool {
+	gap := info.ModTime().UnixNano() - s.Modified
+	return info.Mode().IsRegular() && info.Size() == s.Size && gap > -int64(2*time.Second) && gap < int64(2*time.Second)
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+func (l Library) read() []sent {
+	list := []sent{}
+	data, err := os.ReadFile(l.History)
+	if err != nil || json.Unmarshal(data, &list) != nil {
+		return []sent{}
+	}
+	return list
+}
+
+func (l Library) write(list []sent) error {
+	data, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(l.History), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(l.History+".new", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(l.History+".new", l.History)
 }
 
 func reason(err error) string {
@@ -273,7 +284,9 @@ func reason(err error) string {
 	var pathErr *fs.PathError
 	switch {
 	case errors.Is(err, fs.ErrPermission):
-		return "The file is open in another app, or you don't have permission to move it."
+		return "It is in use, or you don't have permission to save there."
+	case errors.Is(err, fs.ErrNotExist):
+		return "It is no longer in Downloads."
 	case errors.As(err, &linkErr):
 		return linkErr.Err.Error()
 	case errors.As(err, &pathErr):

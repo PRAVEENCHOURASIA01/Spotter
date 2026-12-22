@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidy Downloads</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.500 5h3.300a2 2 0 0 1 1.500.700l1 1.200a1 1 0 0 0 .800.400h6.400A2.500 2.500 0 0 1 21 9.800v6.700a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 16.500z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.500-4.500M12 15l4.500-4.500M5 19.500h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zm5-1.500L20 20"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12.500 4 4 8-9"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M5 5h5v5H5zm9 0h5v5h-5zM5 14h5v5H5zm9 0h5v5h-5z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.500 6.500 11 11m0-11-11 11"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.500 5.500-6.500 6.500 6.500 6.500"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.500 5.500 6.500 6.500-6.500 6.500"/></symbol>
+  <symbol id="i-Pictures" viewBox="0 0 24 24"><path d="M5.500 4.500h13a1.500 1.500 0 0 1 1.500 1.500v12a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18V6a1.500 1.500 0 0 1 1.500-1.500zM4 16l4.500-4.500 4 4 2.500-2.500 5 4.500M15.500 9.500h.010"/></symbol>
+  <symbol id="i-Documents" viewBox="0 0 24 24"><path d="M7 3.500h6.500L18.500 8.500V19a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500zM13 3.500V9h5.500M9 13h6m-6 3.500h4"/></symbol>
+  <symbol id="i-Desktop" viewBox="0 0 24 24"><path d="M5 4.500h14A1.500 1.500 0 0 1 20.500 6v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 15V6A1.500 1.500 0 0 1 5 4.500zM12 16.500V20m-3.500 0h7"/></symbol>
+  <symbol id="i-Movies" viewBox="0 0 24 24"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v11A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 5zm5 4v6l5-3z"/></symbol>
+  <symbol id="i-Music" viewBox="0 0 24 24"><path d="M9 17.500V6l10-2v11.500M9 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zm10-2a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"/></symbol>
+</svg>
+
+<aside class="glass">
+  <nav id="nav" aria-label="Folders"></nav>
+  <p class="promise">Originals always stay in Downloads. This app only makes copies.</p>
+</aside>
+
+<section id="stage">
+  <header>
+    <button id="home" class="glass round" aria-label="Back to Downloads" title="Back to Downloads"><svg><use href="#i-back"/></svg></button>
+    <div class="heading">
+      <h1 id="title">Downloads</h1>
+      <p id="subtitle"></p>
+    </div>
+    <div class="glass switch" role="group" aria-label="View">
+      <button id="as-icons" aria-label="Icons" title="Icons"><svg><use href="#i-grid"/></svg></button>
+      <button id="as-list" aria-label="List" title="List"><svg><use href="#i-list"/></svg></button>
+    </div>
+    <label class="search glass"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search files" aria-label="Search files" autocomplete="off" spellcheck="false"></label>
+    <button id="all" class="quiet glass"></button>
+  </header>
+  <main id="content" tabindex="-1"></main>
+  <footer id="dock" class="glass">
+    <div id="toast" role="status" hidden></div>
+    <div class="picked"><b id="picked"></b><span id="hint"></span></div>
+    <div id="places" class="places"></div>
+  </footer>
+</section>
+
+<dialog id="viewer" aria-labelledby="viewer-name">
+  <div class="viewer-top">
+    <div><h2 id="viewer-name"></h2><p id="viewer-info"></p></div>
+    <button id="reveal" class="quiet"></button>
+    <button id="close" class="round" aria-label="Close preview"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="viewer-body">
+    <button id="previous" class="round" aria-label="Previous file"><svg><use href="#i-back"/></svg></button>
+    <div id="viewer-file"></div>
+    <button id="next" class="round" aria-label="Next file"><svg><use href="#i-next"/></svg></button>
+  </div>
+  <div class="viewer-dock"><span id="viewer-hint">Copy to</span><div id="viewer-places" class="places"></div></div>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

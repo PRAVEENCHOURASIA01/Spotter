@@ -1,0 +1,61 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["docs/**", "**.md"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./... && go test ./...
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+      - name: Build for Mac
+        if: runner.os == 'macOS'
+        run: |
+          export CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
+          wails build -clean -platform darwin/universal
+          codesign --force --deep --sign - "build/bin/Tidy Downloads.app"
+          codesign --verify --deep --strict "build/bin/Tidy Downloads.app"
+          mkdir out
+          ditto -c -k --keepParent "build/bin/Tidy Downloads.app" out/Tidy-Downloads-Mac.zip
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        run: |
+          wails build -clean -platform windows/amd64
+          mkdir out
+          cp "build/bin/Tidy Downloads.exe" out/Tidy-Downloads-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: out/
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Tidy Downloads ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
