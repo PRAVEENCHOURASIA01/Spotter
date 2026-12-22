@@ -1,5 +1,6 @@
 name: Build
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     tags: ["v*"]
@@ -40,6 +41,31 @@ jobs:
           wails build -clean -platform windows/amd64
           mkdir out
           cp "build/bin/Tidy Downloads.exe" out/Tidy-Downloads-Windows.exe
+      - name: Open the Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $testHome = Join-Path $env:RUNNER_TEMP home
+          foreach ($folder in 'Downloads','Pictures','Documents') { New-Item -ItemType Directory -Force (Join-Path $testHome $folder) | Out-Null }
+          Copy-Item build/appicon.png (Join-Path $testHome 'Downloads/photo.png')
+          Set-Content (Join-Path $testHome 'Downloads/letter.docx') 'sample'
+          Set-Content (Join-Path $testHome 'Downloads/bill.pdf') 'sample'
+          $env:TIDY_TEST_HOME = $testHome
+          $app = Start-Process out/Tidy-Downloads-Windows.exe -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $image.Save((Join-Path $pwd 'windows.png'))
+          if ($app.HasExited -or $app.MainWindowTitle -ne 'Tidy Downloads') { throw "The window did not open" }
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: screenshot
+          path: windows.png
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
@@ -56,6 +82,6 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "Tidy Downloads ${GITHUB_REF_NAME#v}" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" out/Tidy-Downloads-* --repo "$GITHUB_REPOSITORY" --title "Tidy Downloads ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
