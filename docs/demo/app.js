@@ -7,7 +7,7 @@ const kinds = {
 };
 const pages = { automatic: "Automatic tidying", cleanup: "Clean up", duplicates: "Duplicates", support: "Support this app" };
 // The UPI ID that support goes to. While it is empty, the app never mentions support.
-const upi = "";
+const upi = "9301650119@ybl";
 const amounts = [["50", "₹50"], ["100", "₹100"], ["500", "₹500"], ["any", "Any amount"]];
 const visual = new Set(["png", "jpeg", "gif", "webp", "avif", "bmp", "heic", "heif", "svg", "tiff", "ico"]);
 const orders = {

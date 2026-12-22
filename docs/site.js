@@ -32,7 +32,7 @@ document.addEventListener("click", async event => {
 });
 
 // The UPI ID that support goes to, the same as in frontend/app.js. While it is empty, the page never mentions support.
-const upi = "";
+const upi = "9301650119@ybl";
 if (upi) {
   document.getElementById("upi").textContent = upi;
   document.getElementById("pay").href = `upi://pay?pa=${upi}&pn=Tidy%20Downloads&cu=INR&tn=Support%20Tidy%20Downloads`;
