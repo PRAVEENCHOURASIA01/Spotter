@@ -2,9 +2,13 @@
 
 A free app for Mac and Windows that shows your Downloads folder grouped by format, and copies files where you want them. It never moves, changes or deletes the originals.
 
-**Download it:** https://praveenchourasia01.github.io/tidy-downloads/
+**Get it:** https://praveenchourasia01.github.io/tidy-downloads/
 
-The website also explains the warning your computer shows the first time.
+On a Mac, paste this into Terminal. Run it again to update.
+
+```bash
+curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
+```
 
 ## How it behaves
 

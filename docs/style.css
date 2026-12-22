@@ -39,19 +39,11 @@ footer { padding-top: 90px; padding-bottom: 44px; color: var(--soft); font-size:
 .systems p, dialog p { color: var(--soft); font-size: 15px; margin: 12px 0 0; }
 .command { margin: 10px 0 6px; padding: 14px; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); display: grid; gap: 12px; justify-items: start; }
 .command code { font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
-.action { display: inline-block; text-decoration: none; width: auto; margin: 0; border: 0; border-radius: 18px; padding: 7px 18px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 620; cursor: pointer; }
-li > .action { display: table; margin: 12px 0 8px; }
-details { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-summary { cursor: pointer; font-weight: 620; }
-.alert { max-width: 260px; margin: 12px 0 8px; padding: 16px; border-radius: 16px; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 8px 24px #10201a24; font-size: 14px; display: grid; gap: 8px; text-align: center; }
-.alert b { padding-bottom: 6px; }
-.alert span { border-radius: 14px; padding: 4px; background: var(--well); }
-.alert .no { color: var(--soft); text-decoration: line-through; }
-.alert .yes { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+.copy { margin: 0; border: 0; border-radius: 18px; padding: 7px 18px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 620; cursor: pointer; }
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; border: 0; border-radius: 24px; padding: 30px; background: var(--bg); color: var(--text); box-shadow: 0 30px 90px #0008; }
 dialog::backdrop { background: #0a100e99; }
 dialog h2 { font-size: 27px; }
-dialog h3 { margin-top: 20px; }
+dialog h3 { display: none; }
 dialog ol { margin: 10px 0 0; padding-left: 22px; }
 dialog li { padding: 5px 0 5px 4px; }
 dialog > button { border: 0; font: inherit; font-weight: 620; width: 100%; margin-top: 22px; cursor: pointer; }

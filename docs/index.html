@@ -20,10 +20,10 @@
     <h1>Your Downloads folder, finally sorted</h1>
     <p>See everything you've downloaded, grouped by format. Pick a file, pick a folder, and a copy goes there. Your originals never move.</p>
     <div class="buttons">
-      <a class="button" id="mac" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Mac.zip">Download for Mac</a>
+      <a class="button" id="mac" href="#mac-steps">Get it for Mac</a>
       <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
     </div>
-    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">Read this before you open it</a></p>
+    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">See how to install it</a></p>
     <picture>
       <source srcset="app-dark.webp" media="(prefers-color-scheme: dark)">
       <img class="window" src="app-light.webp" width="2240" height="1440" alt="The Tidy Downloads window: folders for each file format, and two wallpapers selected to be copied to Pictures">
@@ -50,32 +50,21 @@
   </section>
 
   <section id="open">
-    <h2>Opening it the first time</h2>
-    <p>Your computer will show a warning when you open the downloaded file. Apple and Microsoft charge developers for the checks that remove it, and this app is free. You only need to do this once. If you'd rather check first, all the <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">source code is public</a>.</p>
+    <h2>Installing it</h2>
+    <p>Tidy Downloads is free and open source, so you can <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">read all of its code</a> first.</p>
     <div class="systems">
       <div id="mac-steps">
         <h3>On a Mac</h3>
         <ol>
-          <li>Open the download, drag <b>Tidy Downloads</b> into Applications, then open it.</li>
-          <li>Click <b>Done</b> on this warning. Move to Trash would delete the app.
-            <div class="alert" role="img" aria-label="The Mac warning. Click Done, not Move to Trash."><b>“Tidy Downloads” Not Opened</b><span class="no">Move to Trash</span><span class="yes">Done</span></div>
+          <li>Copy this line.
+            <div class="command"><code>curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash</code><button type="button" class="copy" aria-live="polite">Copy</button></div>
           </li>
-          <li>Come back here and click this button. Allow it if your browser asks. Then scroll to the bottom and click <b>Open Anyway</b>.
-            <a class="action" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security">Open Privacy &amp; Security</a>
-          </li>
-          <li>Click <b>Open Anyway</b> once more and enter your Mac password if asked. The app opens and asks to see your Downloads.</li>
+          <li>Press <b>Command</b> and <b>Space</b>, type <b>Terminal</b>, then press <b>Return</b>.</li>
+          <li>Press <b>Command</b> and <b>V</b> to paste the line, then press <b>Return</b>.</li>
+          <li>The app installs and opens. If your Mac asks about your Downloads folder, click <b>Allow</b>.</li>
         </ol>
-        <p>No Open Anyway button? Open the app again, click Done, then come back to step 3.</p>
-        <details open>
-          <summary>Or skip the warning by using Terminal</summary>
-          <ol>
-            <li>Press <b>Command</b> and <b>Space</b>, type <b>Terminal</b>, then press <b>Return</b>.</li>
-            <li>Copy this line, paste it into Terminal, then press <b>Return</b>.
-              <div class="command"><code>curl -fsSL https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Mac.zip -o /tmp/tidy.zip &amp;&amp; ditto -x -k /tmp/tidy.zip /Applications &amp;&amp; open "/Applications/Tidy Downloads.app"</code><button type="button" class="action copy" aria-live="polite">Copy</button></div>
-            </li>
-          </ol>
-          <p>It downloads the app from GitHub, puts it in Applications and opens it. If Terminal says “Paste Blocked”, that's because scammers also ask people to paste commands. Click <b>Paste Anyway</b> only if you trust this site.</p>
-        </details>
+        <p>After that, open it from Applications like any other app. The line runs <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/blob/main/docs/install.sh">this short script</a>, which downloads the app from GitHub and puts it in Applications.</p>
+        <p>If Terminal says “Paste Blocked”, that's because scammers also ask people to paste commands. Click <b>Paste Anyway</b> only if you trust this site.</p>
       </div>
       <div id="windows-steps">
         <h3>On Windows</h3>
@@ -89,8 +78,7 @@
   </section>
 </main>
 <dialog id="next" aria-labelledby="next-title">
-  <h2 id="next-title">Your download has started</h2>
-  <p>The first time you open the downloaded file, your computer will show a warning. Here's what to do:</p>
+  <h2 id="next-title"></h2>
   <div id="next-steps"></div>
   <button class="button main" autofocus>Got it</button>
 </dialog>
@@ -103,10 +91,12 @@ for (const id of [system, system + "-steps"]) {
 }
 document.getElementById(system).classList.add("main");
 const next = document.getElementById("next");
-for (const id of ["mac", "windows"]) {
-  document.getElementById(id).onclick = () => {
+const titles = { mac: "Install it on your Mac", windows: "Your download has started" };
+for (const id in titles) {
+  document.getElementById(id).onclick = event => {
+    if (id === "mac") event.preventDefault();
     const steps = document.getElementById(id + "-steps").cloneNode(true);
-    steps.querySelector("details")?.removeAttribute("open");
+    document.getElementById("next-title").textContent = titles[id];
     document.getElementById("next-steps").replaceChildren(...steps.children);
     next.showModal();
     next.scrollTop = 0;
