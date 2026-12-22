@@ -56,11 +56,14 @@
       <div id="mac-steps">
         <h3>On a Mac</h3>
         <ol>
-          <li>Open the downloaded zip, then drag <b>Tidy Downloads</b> into Applications.</li>
-          <li>Open the app. When the warning appears, close it without moving the app to the Trash.</li>
-          <li>Go to <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b>.</li>
-          <li>Click <b>Open</b>. Your Mac may ask for your password. Then allow access to your Downloads folder.</li>
+          <li>Open the downloaded zip and drag <b>Tidy Downloads</b> into Applications.</li>
+          <li>Open the app. Your Mac shows this warning. Click <b>Done</b>. Don't click Move to Trash, because that deletes the app.
+            <div class="alert" role="img" aria-label="The Mac warning. Click Done, not Move to Trash."><b>“Tidy Downloads” Not Opened</b><span class="no">Move to Trash</span><span class="yes">Done</span></div>
+          </li>
+          <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll to the bottom and click <b>Open Anyway</b> next to Tidy Downloads.</li>
+          <li>Click <b>Open Anyway</b> again and enter your Mac password if asked. Then allow access to your Downloads folder.</li>
         </ol>
+        <p>No Open Anyway button? The app is probably in the Trash. Open the zip again and start from step 1.</p>
       </div>
       <div id="windows-steps">
         <h3>On Windows</h3>
@@ -73,6 +76,12 @@
     </div>
   </section>
 </main>
+<dialog id="next" aria-labelledby="next-title">
+  <h2 id="next-title">Your download has started</h2>
+  <p>Your computer will show a warning the first time you open it. Follow these steps once:</p>
+  <div id="next-steps"></div>
+  <button class="button main" autofocus>Got it</button>
+</dialog>
 <footer><p>Tidy Downloads is free and open source. <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/issues">Report a problem</a></p></footer>
 <script>
 const system = /Windows/.test(navigator.userAgent) ? "windows" : "mac";
@@ -81,6 +90,16 @@ for (const id of [system, system + "-steps"]) {
   node.parentElement.prepend(node);
 }
 document.getElementById(system).classList.add("main");
+const next = document.getElementById("next");
+for (const id of ["mac", "windows"]) {
+  document.getElementById(id).onclick = () => {
+    const steps = document.getElementById(id + "-steps").cloneNode(true);
+    document.getElementById("next-steps").replaceChildren(...steps.children);
+    next.showModal();
+    next.scrollTop = 0;
+  };
+}
+next.querySelector("button").onclick = () => next.close();
 </script>
 </body>
 </html>
