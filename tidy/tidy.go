@@ -39,7 +39,9 @@ type Result struct {
 	Moved    int       `json:"moved"`
 	Already  int       `json:"already"`
 	Deleted  int       `json:"deleted"`
+	Freed    int64     `json:"freed"`
 	Problems []Problem `json:"problems"`
+	Back     []string  `json:"-"`
 }
 
 type Library struct {
@@ -179,19 +181,11 @@ func (l *Library) moveOne(name, folder string) (move, error) {
 	if err != nil {
 		return move{}, err
 	}
-	ext := filepath.Ext(name)
-	if info.IsDir() {
-		ext = ""
-		if inside(folder, info) {
-			return move{}, errors.New("A folder can't be moved into itself.")
-		}
+	if info.IsDir() && inside(folder, info) {
+		return move{}, errors.New("A folder can't be moved into itself.")
 	}
-	stem := strings.TrimSuffix(name, ext)
 	for n := 1; n < 10000; n++ {
-		target := filepath.Join(folder, name)
-		if n > 1 {
-			target = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, n, ext))
-		}
+		target := numbered(folder, name, info.IsDir(), n)
 		if there, err := os.Lstat(target); err == nil {
 			if sameContent(from, info, target, there) {
 				return move{name, target, true}, trash(from)
@@ -220,19 +214,31 @@ func inside(folder string, parent fs.FileInfo) bool {
 	}
 }
 
-var trash, rename = moveToTrash, renameWithoutReplacing
+var trash, rename, copying = moveToTrash, renameWithoutReplacing, copyItem
 
 // relocate never replaces what is already at the destination.
-func relocate(from, to string) error {
+func relocate(from, to string) error { return relocateThrough(hiddenName(to), from, to) }
+
+func hiddenName(to string) string {
+	return filepath.Join(filepath.Dir(to), fmt.Sprintf(".tidy-%d", time.Now().UnixNano()))
+}
+
+func relocateThrough(temp, from, to string) error {
 	err := rename(from, to)
 	if !errors.Is(err, otherDrive) {
 		return err
 	}
-	// Copy under a hidden name first, so a half-finished copy never looks like the real file.
-	temp := filepath.Join(filepath.Dir(to), fmt.Sprintf(".tidy-%d", time.Now().UnixNano()))
-	defer os.RemoveAll(temp)
-	if err := copyItem(from, temp); err != nil {
+	before, err := os.Lstat(from)
+	if err != nil {
 		return err
+	}
+	// Copy under a hidden name first, so a half-finished copy never looks like the real file.
+	defer os.RemoveAll(temp)
+	if err := copying(from, temp); err != nil {
+		return err
+	}
+	if after, err := os.Lstat(from); err != nil || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return errors.New("It changed while it was being copied. Try again when it is finished.")
 	}
 	if err := renameWithoutReplacing(temp, to); err != nil {
 		return err
@@ -244,6 +250,8 @@ func relocate(from, to string) error {
 	}
 	return nil
 }
+
+const newFileInDownloads = "It stayed where it is, because Downloads has a new file with this name."
 
 func (l *Library) Undo(id int64) Result {
 	result := Result{ID: id, Problems: []Problem{}}
@@ -261,13 +269,14 @@ func (l *Library) Undo(id int64) Result {
 		if err != nil {
 			why := reason(err)
 			if errors.Is(err, fs.ErrExist) {
-				why = "It stayed where it is, because Downloads has a new file with this name."
+				why = newFileInDownloads
 			}
 			result.Problems = append(result.Problems, Problem{m.name, why})
 			left = append(left, m)
 			continue
 		}
 		result.Moved++
+		result.Back = append(result.Back, m.name)
 	}
 	l.moves[id] = left
 	return result
@@ -277,7 +286,11 @@ func (l *Library) Delete(names []string) Result {
 	result := Result{Problems: []Problem{}}
 	for _, name := range names {
 		path, err := l.Path(name)
+		var freed int64
 		if err == nil {
+			if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+				freed = info.Size()
+			}
 			err = trash(path)
 		}
 		if err != nil {
@@ -285,6 +298,7 @@ func (l *Library) Delete(names []string) Result {
 			continue
 		}
 		result.Deleted++
+		result.Freed += freed
 	}
 	return result
 }
@@ -320,6 +334,8 @@ func reason(err error) string {
 	var linkErr *os.LinkError
 	var pathErr *fs.PathError
 	switch {
+	case errors.Is(err, inUse):
+		return "It is open in another app."
 	case errors.Is(err, fs.ErrPermission):
 		return "It is in use, or you don't have permission to move it there."
 	case errors.Is(err, fs.ErrNotExist):

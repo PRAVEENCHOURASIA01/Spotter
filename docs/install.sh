@@ -17,7 +17,8 @@ main() {
   local folder=/Applications
   [ -w "$folder" ] || folder="$HOME/Applications"
   local app="$folder/Tidy Downloads.app"
-  ! pgrep -qf "$app/Contents/MacOS/" || stop "Tidy Downloads is open. Quit it, then run this again."
+  # The part that tidies in the background may keep running. The new version replaces it.
+  ! pgrep -fl "$app/Contents/MacOS/" | grep -qv -- " --background$" || stop "Tidy Downloads is open. Quit it, then run this again."
 
   work="$(mktemp -d)"
   echo "Downloading Tidy Downloads..."

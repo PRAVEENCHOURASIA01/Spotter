@@ -353,7 +353,7 @@ func TestRealTrash(t *testing.T) {
 		t.Skip("puts a file in the real Trash")
 	}
 	l, _ := setup(t, "tidy test é.pdf", "keep.txt")
-	same(t, l.Delete([]string{"tidy test é.pdf"}), Result{Deleted: 1, Problems: []Problem{}})
+	same(t, l.Delete([]string{"tidy test é.pdf"}), Result{Deleted: 1, Freed: int64(len("tidy test é.pdf")), Problems: []Problem{}})
 	same(t, contents(t, l.Downloads), map[string]string{"keep.txt": "keep.txt"})
 	if runtime.GOOS != "windows" {
 		return

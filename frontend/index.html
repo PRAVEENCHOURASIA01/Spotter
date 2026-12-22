@@ -26,11 +26,15 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 4.500h4M7 7l.700 11a1.500 1.500 0 0 0 1.500 1.500h5.600a1.500 1.500 0 0 0 1.500-1.500L17 7M10.500 10.500v5.500m3-5.500v5.500"/></symbol>
   <symbol id="i-copies" viewBox="0 0 24 24"><path d="M10 8.500h8a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-8A1.500 1.500 0 0 1 8.500 18v-8A1.500 1.500 0 0 1 10 8.500zM5.500 15.500A1.500 1.500 0 0 1 4.500 14V6A1.500 1.500 0 0 1 6 4.500h8a1.500 1.500 0 0 1 1.500 1"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7.500 5v14m0 0L4 15.500M7.500 19l3.500-3.500M16.500 19V5m0 0L13 8.500M16.500 5 20 8.500"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M13 3.500 5.500 13.500H12L11 20.500 18.500 10.500H12z"/></symbol>
+  <symbol id="i-clean" viewBox="0 0 24 24"><path d="M11 4c.700 4.300 2.700 6.300 7 7-4.300.700-6.300 2.700-7 7-.700-4.300-2.700-6.300-7-7 4.300-.700 6.300-2.700 7-7zM18.500 15.500c.300 1.700 1 2.400 2.500 2.700-1.500.300-2.200 1-2.500 2.700-.300-1.700-1-2.400-2.500-2.700 1.500-.300 2.200-1 2.500-2.700z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 19.500S4 15 4 9.500A4.200 4.200 0 0 1 12 7.600a4.200 4.200 0 0 1 8 1.900c0 5.500-8 10-8 10z"/></symbol>
 </svg>
 
 <aside class="glass">
   <nav id="nav" aria-label="Folders"></nav>
   <button id="update" hidden><b></b><span>See how to get it</span></button>
+  <button id="support" hidden><svg><use href="#i-heart"/></svg><span>Support this app</span></button>
   <p id="promise" class="promise"></p>
 </aside>
 
@@ -42,11 +46,11 @@
       <p id="subtitle"></p>
     </div>
     <label id="sorting" class="sort glass" title="Sort files"><svg><use href="#i-sort"/></svg><select id="sort" aria-label="Sort files"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="large">Largest first</option><option value="small">Smallest first</option><option value="name">By name</option></select></label>
-    <div class="glass switch" role="group" aria-label="View">
+    <div id="layouts" class="glass switch" role="group" aria-label="View">
       <button id="as-icons" aria-label="Icons" title="Icons"><svg><use href="#i-grid"/></svg></button>
       <button id="as-list" aria-label="List" title="List"><svg><use href="#i-list"/></svg></button>
     </div>
-    <label class="search glass"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search files" aria-label="Search files" autocomplete="off" spellcheck="false"></label>
+    <label id="searching" class="search glass"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search files" aria-label="Search files" autocomplete="off" spellcheck="false"></label>
     <button id="all" class="quiet glass"></button>
   </header>
   <main id="content" tabindex="-1"></main>

@@ -10,10 +10,14 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
 
 	"github.com/PRAVEENCHOURASIA01/tidy-downloads/tidy"
 	"github.com/wailsapp/wails/v2"
@@ -39,6 +43,12 @@ type App struct {
 	mu      sync.Mutex
 	library *tidy.Library
 	places  []tidy.Place
+	auto    *tidy.Auto
+
+	testing  bool
+	syncing  sync.Mutex
+	problem  atomic.Value
+	finished atomic.Bool
 }
 
 type View struct {
@@ -66,19 +76,77 @@ func (a *App) Move(names []string, folder string) (tidy.Result, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	result, err := a.library.Move(names, folder)
+	a.auto.Count(result.Moved, 0)
 	return result, explain(err, filepath.Base(folder))
 }
 
 func (a *App) Undo(id int64) tidy.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.library.Undo(id)
+	result := a.library.Undo(id)
+	a.auto.Count(-result.Moved, 0)
+	a.auto.Keep(result.Back)
+	return result
 }
 
 func (a *App) Delete(names []string) tidy.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.library.Delete(names)
+	result := a.library.Delete(names)
+	a.auto.Count(0, result.Freed)
+	return result
+}
+
+func (a *App) Cleanup() (tidy.Cleanup, error) {
+	found, err := a.library.Cleanup(time.Now())
+	return found, explain(err, "Downloads")
+}
+
+func (a *App) Automatic() (tidy.Automatic, error) {
+	view, err := a.auto.View(time.Now())
+	if view.Blocked == tidy.NoPermission {
+		view.Blocked = explain(fs.ErrPermission, "Downloads").Error()
+	}
+	view.Problem, _ = a.problem.Load().(string)
+	return view, err
+}
+
+func (a *App) SetRule(kind, folder string) ([]string, error) {
+	here, err := a.auto.SetRule(kind, folder)
+	a.syncHelper()
+	return here, explain(err, filepath.Base(folder))
+}
+
+func (a *App) SetWait(seconds int64) error { return a.auto.SetWait(seconds) }
+
+func (a *App) SetBackground(on bool) error {
+	err := a.auto.SetBackground(on)
+	a.syncHelper()
+	return err
+}
+
+func (a *App) KeepHere(names []string) error { return a.auto.Keep(names) }
+
+func (a *App) UndoAutomatic(ids []int64) tidy.Result { return a.auto.Undo(ids) }
+
+func (a *App) Support() tidy.Support { return a.auto.Support(time.Now()) }
+
+func (a *App) AnswerSupport(paid bool) error { return a.auto.Answer(paid, time.Now()) }
+
+func (a *App) syncHelper() {
+	// A test run on sample files must not change what starts with this computer.
+	if a.testing {
+		return
+	}
+	go func() {
+		a.syncing.Lock()
+		defer a.syncing.Unlock()
+		problem := ""
+		if err := a.auto.SyncHelper(); err != nil {
+			problem = err.Error()
+		}
+		a.problem.Store(problem)
+	}()
 }
 
 func (a *App) Duplicates() ([][]string, error) {
@@ -120,11 +188,29 @@ func (a *App) Reveal(name string) error {
 	return tidy.Reveal(path)
 }
 
-// Closing the window waits here until a move in progress is done.
-func (a *App) finishWork(context.Context) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return false
+// Closing the window must not cut a move in half. If one takes long, the window goes away and the app quits after it.
+func (a *App) finishWork(ctx context.Context) bool {
+	if a.finished.Load() {
+		return false
+	}
+	done := make(chan bool)
+	go func() {
+		a.mu.Lock()
+		a.auto.Finish()
+		a.finished.Store(true)
+		close(done)
+	}()
+	select {
+	case <-done:
+		return false
+	case <-time.After(300 * time.Millisecond):
+	}
+	runtime.WindowHide(ctx)
+	go func() {
+		<-done
+		runtime.Quit(ctx)
+	}()
+	return true
 }
 
 func explain(err error, folder string) error {
@@ -178,13 +264,27 @@ func newApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	if home := os.Getenv("TIDY_TEST_HOME"); home != "" {
+	settings, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	home := os.Getenv("TIDY_TEST_HOME")
+	if home != "" {
+		settings = home
 		downloads = filepath.Join(home, "Downloads")
 		for i := range places {
 			places[i].Path = filepath.Join(home, places[i].Name)
 		}
 	}
-	return &App{library: &tidy.Library{Downloads: downloads}, places: places}, nil
+	library := &tidy.Library{Downloads: downloads}
+	auto := &tidy.Auto{Library: library, Folder: filepath.Join(settings, "Tidy Downloads"), Every: 10 * time.Second}
+	return &App{library: library, places: places, auto: auto, testing: home != ""}, nil
+}
+
+func (a *App) start(ctx context.Context) {
+	a.ctx = ctx
+	go a.auto.Work(context.Background())
+	a.syncHelper()
 }
 
 func main() {
@@ -193,6 +293,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--background" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := app.auto.Help(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	err = wails.Run(&options.App{
 		Title:            "Tidy Downloads",
 		Width:            1200,
@@ -200,7 +308,7 @@ func main() {
 		MinWidth:         760,
 		MinHeight:        520,
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: http.HandlerFunc(app.servePreview)},
-		OnStartup:        func(ctx context.Context) { app.ctx = ctx },
+		OnStartup:        app.start,
 		OnBeforeClose:    app.finishWork,
 		Bind:             []any{app},
 		BackgroundColour: &options.RGBA{},

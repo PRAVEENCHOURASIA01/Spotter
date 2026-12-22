@@ -49,13 +49,23 @@
 
   <section class="features">
     <article class="wide">
-      <div class="play twins" aria-hidden="true">
-        <figure><i></i><figcaption>myimage.png</figcaption></figure>
-        <figure><i></i><figcaption>myimage (1).png</figcaption></figure>
-        <figure><i></i><figcaption>myimage (2).png</figcaption></figure>
+      <div class="play auto" aria-hidden="true">
+        <div class="folder"><i></i><u></u><b></b></div>
+        <span>PDFs go to <b>Documents</b></span>
+        <div class="folder"><i></i><b></b></div>
       </div>
-      <h3>Downloaded it twice?</h3>
-      <p>Duplicates finds extra copies with the same name and exactly the same content, like myimage.png and myimage (1).png. Keep one and remove the rest in one click.</p>
+      <h3>New downloads sort themselves</h3>
+      <p>Choose once that PDFs go to Documents, and every new one moves there by itself, even when the window is closed. Each move is listed, with Undo.</p>
+    </article>
+    <article>
+      <div class="play freed" aria-hidden="true">
+        <span style="--kind: #c06a41">Extra copies</span>
+        <span style="--kind: #55636f">Old installers</span>
+        <span style="--kind: #94711c">Big forgotten files</span>
+        <b>You can free 12 GB</b>
+      </div>
+      <h3>Get your space back</h3>
+      <p>Clean up shows what you probably don't need any more, all together. One button moves it to the Trash.</p>
     </article>
     <article>
       <div class="play sizes" aria-hidden="true">
@@ -66,6 +76,15 @@
       </div>
       <h3>See what fills your disk</h3>
       <p>Sort by size and the biggest files and folders come first. Or sort by date to find the oldest.</p>
+    </article>
+    <article class="wide">
+      <div class="play twins" aria-hidden="true">
+        <figure><i></i><figcaption>myimage.png</figcaption></figure>
+        <figure><i></i><figcaption>myimage (1).png</figcaption></figure>
+        <figure><i></i><figcaption>myimage (2).png</figcaption></figure>
+      </div>
+      <h3>Downloaded it twice?</h3>
+      <p>Duplicates finds extra copies with the same name and exactly the same content, like myimage.png and myimage (1).png. Keep one and remove the rest in one click.</p>
     </article>
     <article>
       <div class="play undo" aria-hidden="true"><div class="folder"><i></i><u></u><b></b></div><span>Undo</span></div>
@@ -108,6 +127,16 @@
         </ol>
       </div>
     </div>
+  </section>
+
+  <section id="support" class="support" hidden>
+    <div>
+      <h2>Free for everyone, and it stays free</h2>
+      <p>There are no ads, no account and no paid version. I make this on my own, so if it saves you time, you can give back whatever you like.</p>
+      <div class="buttons"><a class="button main" id="pay">Pay with a UPI app</a></div>
+      <p class="small">UPI ID: <span id="upi"></span> <button type="button" class="copy">Copy</button></p>
+    </div>
+    <figure><img id="code" alt="UPI code for any amount" width="220" height="220"><figcaption>Scan with any UPI app</figcaption></figure>
   </section>
 </main>
 <dialog id="next" aria-labelledby="next-title">

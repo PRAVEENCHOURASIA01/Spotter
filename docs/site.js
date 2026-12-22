@@ -31,6 +31,15 @@ document.addEventListener("click", async event => {
   setTimeout(() => event.target.textContent = "Copy", 2500);
 });
 
+// The UPI ID that support goes to, the same as in frontend/app.js. While it is empty, the page never mentions support.
+const upi = "";
+if (upi) {
+  document.getElementById("upi").textContent = upi;
+  document.getElementById("pay").href = `upi://pay?pa=${upi}&pn=Tidy%20Downloads&cu=INR&tn=Support%20Tidy%20Downloads`;
+  document.getElementById("code").src = "demo/support/any.svg";
+  document.getElementById("support").hidden = false;
+}
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const frame = document.getElementById("window");
 const demo = document.getElementById("demo");

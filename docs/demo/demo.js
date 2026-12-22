@@ -3,14 +3,36 @@ const fresh = () => [
   ["Mountain wallpaper.jpg", "jpeg", "image", 3.4e6, 0.1], ["Ocean evening.jpg", "jpeg", "image", 4.1e6, 0.2], ["Electricity bill June.pdf", "pdf", "pdf", 184e3, 0.4],
   ["Goa trip", "", "folder", 612e6, 1], ["Holiday clip.mp4", "mp4", "video", 1.84e9, 1.2], ["Ocean evening (1).jpg", "jpeg", "image", 4.1e6, 1.5],
   ["Resume.docx", "docx", "document", 48e3, 2], ["Train ticket.pdf", "pdf", "pdf", 96e3, 3], ["Desert wallpaper.jpg", "jpeg", "image", 2.9e6, 3.5],
-  ["ID card photo.jpeg", "jpeg", "image", 845e3, 4], ["Photos backup.zip", "zip", "archive", 942e6, 5], ["Monthly budget.xlsx", "xlsx", "sheet", 64e3, 6],
+  ["ID card photo.jpeg", "jpeg", "image", 845e3, 4], ["Photos backup.zip", "zip", "archive", 942e6, 130], ["Monthly budget.xlsx", "xlsx", "sheet", 64e3, 6],
   ["Train ticket (1).pdf", "pdf", "pdf", 96e3, 2.5], ["Ocean evening (2).jpg", "jpeg", "image", 4.1e6, 0.9], ["Voice note.m4a", "m4a", "audio", 1.3e6, 8],
-  ["Forest morning.jpg", "jpeg", "image", 3.7e6, 9], ["Zoom.pkg", "pkg", "installer", 88e6, 12], ["Rent agreement.pdf", "pdf", "pdf", 210e3, 14], ["Invoice 0042.pdf", "pdf", "pdf", 71e3, 20],
+  ["Forest morning.jpg", "jpeg", "image", 3.7e6, 9], ["Video editor.dmg", "dmg", "installer", 2.6e9, 40], ["Rent agreement.pdf", "pdf", "pdf", 210e3, 14], ["Invoice 0042.pdf", "pdf", "pdf", 71e3, 20],
 ].map(([name, format, kind, size, days]) => ({ name, format, kind, size, folder: kind === "folder", modified: Math.round(opened - days * 864e5) }));
 const opened = Date.now();
+const rest = ms => new Promise(done => setTimeout(done, ms));
 const windows = /Windows/.test(navigator.userAgent);
 let pretend = fresh();
 let sent = [];
+const plain = () => ({ rules: {}, wait: 300, background: true, running: true, trouble: {}, blocked: "", problem: "", waiting: [], moved: [] });
+let routine = plain();
+const downloads = { image: "Sunrise.jpg", pdf: "Boarding pass.pdf", document: "Meeting notes.docx", sheet: "Expenses.xlsx", slides: "Lesson 4.pptx", video: "Birthday.mp4", audio: "Interview.mp3", archive: "Album.zip", installer: "Music player.dmg" };
+// A new download arrives, and a few seconds later it moves by itself.
+async function arrive(kind) {
+  const mine = routine;
+  const name = downloads[kind];
+  if (pretend.some(file => file.name === name) || mine.moved.some(item => item.name === name)) return;
+  await rest(900);
+  if (mine !== routine || !mine.rules[kind]) return;
+  pretend.push({ name, format: name.split(".").pop().replace("jpg", "jpeg"), kind, size: 640e3, folder: false, modified: Date.now() });
+  mine.waiting.push({ name, kind, folder: mine.rules[kind], seconds: 4, why: "" });
+  await load();
+  await rest(3200);
+  const at = mine.waiting.findIndex(item => item.name === name);
+  if (mine !== routine || at < 0) return;
+  const [item] = mine.waiting.splice(at, 1);
+  take([name]);
+  mine.moved.unshift({ id: Date.now(), name, kind, path: `${item.folder}/${name}`, time: Date.now(), already: false, undone: false });
+  await checkAutomatic();
+}
 const take = names => { const gone = pretend.filter(file => names.includes(file.name)); pretend = pretend.filter(file => !gone.includes(file)); return gone; };
 const result = values => ({ id: 0, moved: 0, already: 0, deleted: 0, problems: [], ...values });
 
@@ -20,9 +42,34 @@ window.go = { main: { App: {
     files: pretend.map(file => ({ ...file })).sort((a, b) => b.modified - a.modified),
     places: ["Pictures", "Documents", "Desktop", windows ? "Videos" : "Movies", "Music"].map(name => ({ name, path: `/${name}` })),
   }),
-  Move: async names => { sent.push(take(names)); return result({ id: sent.length, moved: sent.at(-1).length }); },
+  Move: async names => { routine.waiting = routine.waiting.filter(item => !names.includes(item.name)); sent.push(take(names)); return result({ id: sent.length, moved: sent.at(-1).length }); },
   Undo: async id => { const back = sent[id - 1] || []; sent[id - 1] = []; pretend.push(...back); return result({ moved: back.length }); },
-  Delete: async names => result({ deleted: take(names).length }),
+  Delete: async names => { const gone = take(names); return result({ deleted: gone.length, freed: gone.reduce((sum, file) => sum + file.size, 0) }); },
+  Cleanup: async () => {
+    const copies = await window.go.main.App.Duplicates();
+    const extra = new Set(copies.flatMap(names => names.slice(1)));
+    const old = (days, test) => pretend.filter(file => !file.folder && !extra.has(file.name) && opened - file.modified > days * 864e5 && test(file)).map(file => file.name);
+    return { copies, installers: old(14, file => file.kind === "installer"), big: old(90, file => file.kind !== "installer" && file.size >= 1e8) };
+  },
+  Automatic: async () => JSON.parse(JSON.stringify(routine)),
+  SetRule: async (kind, folder) => {
+    routine.waiting = routine.waiting.filter(item => item.kind !== kind);
+    if (!folder) { delete routine.rules[kind]; return []; }
+    const here = pretend.filter(file => file.kind === kind).map(file => file.name);
+    routine.rules[kind] = folder;
+    arrive(kind);
+    return here;
+  },
+  SetWait: async seconds => { routine.wait = seconds; },
+  SetBackground: async on => { routine.background = on; },
+  KeepHere: async names => { routine.waiting = routine.waiting.filter(item => !names.includes(item.name)); },
+  UndoAutomatic: async ids => {
+    const back = routine.moved.filter(item => ids.includes(item.id) && !item.undone);
+    back.forEach(item => { item.undone = true; pretend.push({ name: item.name, format: item.name.split(".").pop().replace("jpg", "jpeg"), kind: item.kind, size: 640e3, folder: false, modified: item.time }); });
+    return result({ moved: back.length });
+  },
+  Support: async () => ({ sorted: 0, freed: 0, ask: false, done: false }),
+  AnswerSupport: async () => {},
   Duplicates: async () => {
     const same = new Map();
     pretend.forEach(file => { const name = file.name.replace(/ \(\d\)(?=\.)/, ""); same.set(name, [...(same.get(name) || []), file.name].sort((a, b) => a.length - b.length || a.localeCompare(b))); });
@@ -35,7 +82,6 @@ window.go = { main: { App: {
   Reveal: async () => { throw "This is a demo, so there is no real file to show."; },
 } } };
 
-const rest = ms => new Promise(done => setTimeout(done, ms));
 let turn = 0;
 let touched = false;
 let visible = false;
@@ -66,6 +112,7 @@ async function play() {
     while (run === turn) {
       pretend = fresh();
       sent = [];
+      routine = plain();
       $("toast").hidden = true;
       visit(null);
       await load();
@@ -74,10 +121,19 @@ async function play() {
       await press(run, tiles.get("Ocean evening.jpg"));
       await press(run, $("places").firstChild);
       await rest(1700);
-      await press(run, inNav("Duplicates"));
-      await rest(1100);
-      await press(run, document.querySelector(".summary button"));
-      await rest(1900);
+      await press(run, inNav("Automatic tidying"));
+      await rest(900);
+      const choice = () => document.querySelector("[data-key=rule-pdf]");
+      await press(run, choice());
+      choice().value = "/Documents";
+      choice().dispatchEvent(new Event("change", { bubbles: true }));
+      await rest(1500);
+      for (let i = 0; i < 60 && run === turn && !routine.moved.length; i++) await rest(100);
+      await rest(2600);
+      await press(run, inNav("Clean up"));
+      await rest(1500);
+      await press(run, $("free-now"));
+      await rest(2200);
       await press(run, inNav("Downloads"));
       await rest(1600);
     }
