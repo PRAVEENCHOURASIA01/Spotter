@@ -12,7 +12,7 @@ let anchor = null;
 let tiles = new Map();
 let shown = [];
 let viewing = null;
-let busy = false;
+let busy = "";
 let failure = "";
 let extra = [];
 let layout = localStorage.getItem("layout") === "list" ? "list" : "icons";
@@ -144,7 +144,7 @@ function draw() {
   const parts = [];
   if (failure) parts.push(empty("Can't open Downloads", failure));
   else if (!view.files.length) parts.push(empty("Downloads is empty", "Files you download will show up here."));
-  else if (!source.length) parts.push(empty(`${label(open)} files are all sorted`, "The originals are still in Downloads."));
+  else if (!source.length) parts.push(empty(`No ${label(open)} files left to sort`, "Go back to Downloads to see all your files."));
   else if (!shown.length) parts.push(empty("No matching files", `Nothing here has “${query.trim()}” in its name.`));
   else {
     if (open === null && !words && folders.length) parts.push(el("div", { className: "folders" }, ...folders.map(folderCard)), el("h2", { textContent: "All files" }));
@@ -160,11 +160,13 @@ function mark() {
   const everything = shown.length > 0 && shown.every(file => selected.has(file.name));
   $("all").textContent = everything ? "Clear selection" : "Select all";
   $("all").disabled = !shown.length;
-  $("picked").textContent = busy ? "Copying…" : n ? `${files(n)} selected` : "Nothing selected";
-  $("hint").textContent = n ? "Choose where to copy" : "Click files to select them";
+  $("picked").textContent = busy || (n ? `${files(n)} selected` : "Nothing selected");
+  $("hint").textContent = n ? "Copy or delete" : "Click files to select them";
   $("dock").classList.toggle("ready", n > 0 && !busy);
-  document.querySelectorAll("#places .place").forEach(button => button.disabled = busy || !n);
-  document.querySelectorAll("#viewer .place").forEach(button => button.disabled = busy);
+  document.querySelectorAll("#places .place").forEach(button => button.disabled = Boolean(busy) || !n);
+  $("delete").disabled = Boolean(busy) || !n;
+  $("viewer-delete").disabled = Boolean(busy);
+  document.querySelectorAll("#viewer .place").forEach(button => button.disabled = Boolean(busy));
 }
 
 function choose(name, range) {
@@ -231,9 +233,9 @@ function toast(text, { problems = [], undo = 0 } = {}) {
   if (!problems.length) toastTimer = setTimeout(() => $("toast").hidden = true, 12000);
 }
 
-async function work(action) {
+async function work(action, doing = "Copying…") {
   if (busy) return false;
-  busy = true;
+  busy = doing;
   mark();
   let worked = true;
   try {
@@ -243,7 +245,7 @@ async function work(action) {
     toast(String(error));
     $("viewer-hint").textContent = String(error);
   }
-  busy = false;
+  busy = "";
   await load();
   return worked;
 }
@@ -262,11 +264,37 @@ async function send(names, folder) {
     $("viewer-hint").textContent = result.problems.length ? result.problems[0].reason : result.copied ? `Copied to ${place}` : `Already in ${place}`;
     if (!viewing) selected.clear();
   });
-  if (viewing && !shown.some(file => file.name === viewing)) {
-    const next = shown[at] || shown[at - 1];
-    next ? look(next.name) : $("viewer").close();
-  }
+  moveOn(at);
   return worked;
+}
+
+function moveOn(at) {
+  if (!viewing || shown.some(file => file.name === viewing)) return;
+  const next = shown[at] || shown[at - 1];
+  next ? look(next.name) : $("viewer").close();
+}
+
+function ask(names) {
+  if (busy || !names.length || $("confirm").open) return;
+  const copied = view.files.some(file => names.includes(file.name) && file.copiedTo.length);
+  $("confirm-title").textContent = names.length === 1 ? `Delete “${names[0]}”?` : `Delete ${files(names.length)}?`;
+  $("confirm-text").textContent = `${names.length === 1 ? "It moves" : "They move"} from Downloads to the ${view.trash}, so you can still get ${names.length === 1 ? "it" : "them"} back until you empty it.${copied ? " Copies you saved in other folders stay there." : ""}`;
+  $("confirm-yes").textContent = `Move to ${view.trash}`;
+  $("confirm").returnValue = "";
+  $("confirm").onclose = () => { if ($("confirm").returnValue === "yes") remove(names); };
+  $("confirm").showModal();
+}
+
+async function remove(names) {
+  const at = shown.findIndex(file => file.name === viewing);
+  await work(async () => {
+    const result = await api.Delete(names);
+    const parts = [];
+    if (result.deleted) parts.push(`${files(result.deleted)} moved to the ${view.trash}.`);
+    if (result.problems.length) parts.push(`${files(result.problems.length)} could not be deleted:`);
+    toast(parts.join(" "), { problems: result.problems });
+  }, "Deleting…");
+  moveOn(at);
 }
 
 function takeBack(id) {
@@ -328,6 +356,8 @@ $("as-list").onclick = () => arrange("list");
 $("home").onclick = () => visit(null);
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
+$("delete").onclick = () => ask([...selected]);
+$("viewer-delete").onclick = () => ask([viewing]);
 $("close").onclick = () => $("viewer").close();
 $("reveal").onclick = () => api.Reveal(viewing).catch(error => $("viewer-hint").textContent = String(error));
 $("viewer").onclick = event => { if (event.target === $("viewer")) $("viewer").close(); };
@@ -339,6 +369,12 @@ $("viewer").onclose = () => {
   if (pick) pick.focus();
 };
 document.onkeydown = event => {
+  if ($("confirm").open) return;
+  if (event.target !== $("search") && (event.key === "Delete" || event.key === "Backspace" && event.metaKey)) {
+    event.preventDefault();
+    ask(viewing ? [viewing] : [...selected]);
+    return;
+  }
   if ($("viewer").open) {
     if (event.key === "ArrowLeft") step(-1);
     if (event.key === "ArrowRight") step(1);
@@ -349,7 +385,7 @@ document.onkeydown = event => {
   if (command && event.key === "a" && event.target !== $("search")) { event.preventDefault(); selected = new Set(shown.map(file => file.name)); mark(); }
   if (event.key === "Escape") { selected.clear(); mark(); }
 };
-window.onfocus = () => { if (api && !busy && !viewing) load(); };
+window.onfocus = () => { if (api && !busy && !viewing && !$("confirm").open) load(); };
 function start() {
   api = window.go?.main?.App;
   api ? load() : setTimeout(start, 50);

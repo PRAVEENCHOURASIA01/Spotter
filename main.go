@@ -35,6 +35,7 @@ type App struct {
 type View struct {
 	System      string       `json:"system"`
 	FileManager string       `json:"fileManager"`
+	Trash       string       `json:"trash"`
 	Files       []tidy.File  `json:"files"`
 	Places      []tidy.Place `json:"places"`
 }
@@ -49,7 +50,7 @@ func (a *App) Load() (View, error) {
 			places = append(places, place)
 		}
 	}
-	return View{goruntime.GOOS, tidy.FileManager, files, places}, explain(err, "Downloads")
+	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places}, explain(err, "Downloads")
 }
 
 func (a *App) Copy(names []string, folder string) (tidy.Result, error) {
@@ -65,6 +66,12 @@ func (a *App) Undo(id int64) (tidy.Result, error) {
 	return a.library.Undo(id)
 }
 
+func (a *App) Delete(names []string) tidy.Result {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.library.Delete(names)
+}
+
 func (a *App) ChooseFolder() (string, error) {
 	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Choose where the copies go", CanCreateDirectories: true})
 }
@@ -77,7 +84,7 @@ func (a *App) Reveal(name string) error {
 	return tidy.Reveal(path)
 }
 
-func (a *App) finishCopying(context.Context) bool {
+func (a *App) finishWork(context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return false
@@ -156,13 +163,13 @@ func main() {
 	}
 	err = wails.Run(&options.App{
 		Title:            "Tidy Downloads",
-		Width:            1120,
+		Width:            1200,
 		Height:           760,
 		MinWidth:         760,
 		MinHeight:        520,
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: http.HandlerFunc(app.servePreview)},
 		OnStartup:        func(ctx context.Context) { app.ctx = ctx },
-		OnBeforeClose:    app.finishCopying,
+		OnBeforeClose:    app.finishWork,
 		Bind:             []any{app},
 		BackgroundColour: &options.RGBA{},
 		Mac:              &mac.Options{TitleBar: mac.TitleBarHiddenInset(), WebviewIsTransparent: true, WindowIsTranslucent: true},

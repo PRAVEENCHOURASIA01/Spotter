@@ -23,11 +23,12 @@
   <symbol id="i-Desktop" viewBox="0 0 24 24"><path d="M5 4.500h14A1.500 1.500 0 0 1 20.500 6v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 15V6A1.500 1.500 0 0 1 5 4.500zM12 16.500V20m-3.500 0h7"/></symbol>
   <symbol id="i-Movies" viewBox="0 0 24 24"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v11A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 5zm5 4v6l5-3z"/></symbol>
   <symbol id="i-Music" viewBox="0 0 24 24"><path d="M9 17.500V6l10-2v11.500M9 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zm10-2a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 4.500h4M7 7l.700 11a1.500 1.500 0 0 0 1.500 1.500h5.600a1.500 1.500 0 0 0 1.500-1.500L17 7M10.500 10.500v5.500m3-5.500v5.500"/></symbol>
 </svg>
 
 <aside class="glass">
   <nav id="nav" aria-label="Folders"></nav>
-  <p class="promise">Originals always stay in Downloads. This app only makes copies.</p>
+  <p class="promise">Originals stay in Downloads until you delete them.</p>
 </aside>
 
 <section id="stage">
@@ -49,6 +50,7 @@
     <div id="toast" role="status" hidden></div>
     <div class="picked"><b id="picked"></b><span id="hint"></span></div>
     <div id="places" class="places"></div>
+    <button id="delete" class="delete" title="Delete selected files" aria-label="Delete selected files"><svg><use href="#i-trash"/></svg><span>Delete</span></button>
   </footer>
 </section>
 
@@ -56,6 +58,7 @@
   <div class="viewer-top">
     <div><h2 id="viewer-name"></h2><p id="viewer-info"></p></div>
     <button id="reveal" class="quiet"></button>
+    <button id="viewer-delete" class="delete"><svg><use href="#i-trash"/></svg><span>Delete</span></button>
     <button id="close" class="round" aria-label="Close preview"><svg><use href="#i-close"/></svg></button>
   </div>
   <div class="viewer-body">
@@ -64,6 +67,11 @@
     <button id="next" class="round" aria-label="Next file"><svg><use href="#i-next"/></svg></button>
   </div>
   <div class="viewer-dock"><span id="viewer-hint">Copy to</span><div id="viewer-places" class="places"></div></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <form method="dialog"><button class="quiet" value="" autofocus>Cancel</button><button id="confirm-yes" class="quiet" value="yes"></button></form>
 </dialog>
 <script src="app.js"></script>
 </body>

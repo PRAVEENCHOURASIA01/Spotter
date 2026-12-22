@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -190,4 +191,53 @@ func TestTwoThousandFilesAreQuick(t *testing.T) {
 	if time.Since(start) > 30*time.Second {
 		t.Fatal("too slow")
 	}
+}
+
+func TestDeleteOnlyMovesChosenDownloadsToTheTrash(t *testing.T) {
+	l, pictures := setup(t, "a.pdf", "b.png", "keep.txt")
+	outside := filepath.Join(filepath.Dir(l.Downloads), "outside.txt")
+	write(t, outside, "outside")
+	if err := os.Mkdir(filepath.Join(l.Downloads, "folder"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sent := send(t, l, pictures, 1, 0, 0, "b.png")
+	bin := t.TempDir()
+	trash = func(path string) error { return os.Rename(path, filepath.Join(bin, filepath.Base(path))) }
+	defer func() { trash = moveToTrash }()
+
+	result := l.Delete([]string{"a.pdf", "b.png", "missing.txt", "../outside.txt", "folder", ""})
+	same(t, []int{result.Deleted, len(result.Problems)}, []int{2, 4})
+	same(t, contents(t, bin), map[string]string{"a.pdf": "a.pdf", "b.png": "b.png"})
+	same(t, contents(t, pictures), map[string]string{"b.png": "b.png"})
+	same(t, contents(t, l.Downloads), map[string]string{"keep.txt": "keep.txt", "folder": ""})
+	same(t, exists(outside), true)
+
+	undone, err := l.Undo(sent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, []int{undone.Copied, len(undone.Problems)}, []int{0, 1})
+	same(t, contents(t, pictures), map[string]string{"b.png": "b.png"})
+}
+
+func TestDeleteReportsAFileThatWillNotMove(t *testing.T) {
+	l, _ := setup(t, "a.pdf")
+	trash = func(string) error { return errors.New("It is open.") }
+	defer func() { trash = moveToTrash }()
+	same(t, l.Delete([]string{"a.pdf"}).Problems, []Problem{{"a.pdf", "It is open."}})
+	same(t, contents(t, l.Downloads), map[string]string{"a.pdf": "a.pdf"})
+}
+
+func TestRealTrash(t *testing.T) {
+	if os.Getenv("CI") == "" {
+		t.Skip("puts a file in the real Trash")
+	}
+	l, _ := setup(t, "tidy test é.pdf", "keep.txt")
+	same(t, l.Delete([]string{"tidy test é.pdf"}), Result{Deleted: 1, Problems: []Problem{}})
+	same(t, contents(t, l.Downloads), map[string]string{"keep.txt": "keep.txt"})
+	if runtime.GOOS != "windows" {
+		return
+	}
+	found, _ := filepath.Glob(filepath.VolumeName(l.Downloads) + `\$Recycle.Bin\*\$R*.pdf`)
+	same(t, len(found) > 0, true)
 }

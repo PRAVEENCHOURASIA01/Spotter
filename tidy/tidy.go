@@ -36,6 +36,7 @@ type Result struct {
 	ID       int64     `json:"id"`
 	Copied   int       `json:"copied"`
 	Already  int       `json:"already"`
+	Deleted  int       `json:"deleted"`
 	Problems []Problem `json:"problems"`
 }
 
@@ -244,6 +245,24 @@ func (l Library) Undo(id int64) (Result, error) {
 		}
 	}
 	return result, l.write(left)
+}
+
+var trash = moveToTrash
+
+func (l Library) Delete(names []string) Result {
+	result := Result{Problems: []Problem{}}
+	for _, name := range names {
+		path, err := l.Path(name)
+		if err == nil {
+			err = trash(path)
+		}
+		if err != nil {
+			result.Problems = append(result.Problems, Problem{name, reason(err)})
+			continue
+		}
+		result.Deleted++
+	}
+	return result
 }
 
 func (s sent) matches(info fs.FileInfo) bool {
