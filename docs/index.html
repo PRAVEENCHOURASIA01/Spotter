@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidy Downloads: sort your Downloads folder, free</title>
+<meta name="description" content="A free app for Mac and Windows that sorts your Downloads by format and copies files where you want them. Your originals never move.">
+<meta property="og:title" content="Tidy Downloads">
+<meta property="og:description" content="Sort your Downloads folder without risking a single file. Free for Mac and Windows.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">Tidy Downloads</a>
+  <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">Source code</a>
+</header>
+<main>
+  <section class="hero">
+    <h1>Your Downloads folder, finally sorted</h1>
+    <p>See everything you've downloaded, grouped by format. Pick a file, pick a folder, and a copy goes there. Your originals never move.</p>
+    <div class="buttons">
+      <a class="button" id="mac" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Mac.zip">Download for Mac</a>
+      <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
+    </div>
+    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">Read this before you open it</a></p>
+    <picture>
+      <source srcset="app-dark.webp" media="(prefers-color-scheme: dark)">
+      <img class="window" src="app-light.webp" width="2240" height="1440" alt="The Tidy Downloads window: folders for each file format, and two wallpapers selected to be copied to Pictures">
+    </picture>
+  </section>
+
+  <section class="steps">
+    <h2>How it works</h2>
+    <ol>
+      <li><h3>Open the app</h3><p>PDFs, photos, documents and the rest are already in virtual folders. These exist only in the app, so nothing changes on your disk.</p></li>
+      <li><h3>Choose where files go</h3><p>Send wallpapers to Pictures and your ID card to Documents. Drag them there, or select them and click a folder.</p></li>
+      <li><h3>Leave the rest</h3><p>Sorted files leave their virtual folder. Anything you don't touch simply stays in Downloads.</p></li>
+    </ol>
+  </section>
+
+  <section class="safe">
+    <h2>Made to be safe</h2>
+    <ul>
+      <li><b>It only makes copies.</b> The app never moves, changes or deletes your originals.</li>
+      <li><b>It never replaces a file.</b> If the name is taken, the copy gets a number.</li>
+      <li><b>You can undo.</b> One click takes the last copies back.</li>
+      <li><b>Files stay on your computer.</b> Nothing is uploaded, and there is no tracking.</li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <h2>Opening it the first time</h2>
+    <p>Your computer will show a warning. Apple and Microsoft charge developers for the checks that remove it, and this app is free. You only need to do this once. If you'd rather check first, all the <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">source code is public</a>.</p>
+    <div class="systems">
+      <div id="mac-steps">
+        <h3>On a Mac</h3>
+        <ol>
+          <li>Open the downloaded zip, then drag <b>Tidy Downloads</b> into Applications.</li>
+          <li>Open the app. When the warning appears, close it without moving the app to the Trash.</li>
+          <li>Go to <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b>.</li>
+          <li>Click <b>Open</b>. Your Mac may ask for your password. Then allow access to your Downloads folder.</li>
+        </ol>
+      </div>
+      <div id="windows-steps">
+        <h3>On Windows</h3>
+        <ol>
+          <li>Open the downloaded file. There is nothing to install.</li>
+          <li>If you see “Windows protected your PC”, click <b>More info</b>.</li>
+          <li>Click <b>Run anyway</b>.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><p>Tidy Downloads is free and open source. <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/issues">Report a problem</a></p></footer>
+<script>
+const system = /Windows/.test(navigator.userAgent) ? "windows" : "mac";
+for (const id of [system, system + "-steps"]) {
+  const node = document.getElementById(id);
+  node.parentElement.prepend(node);
+}
+document.getElementById(system).classList.add("main");
+</script>
+</body>
+</html>
