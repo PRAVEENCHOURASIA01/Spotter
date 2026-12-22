@@ -10,9 +10,7 @@ import (
 
 const FileManager = "File Explorer"
 
-func cloneFile(from, to string) (bool, error) {
-	return false, nil
-}
+var otherDrive = windows.ERROR_NOT_SAME_DEVICE
 
 func renameWithoutReplacing(from, to string) error {
 	source, err := windows.UTF16PtrFromString(from)

@@ -1,7 +1,8 @@
 package tidy
 
 import (
-	"encoding/json"
+	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -10,16 +11,17 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
 type File struct {
-	Name     string   `json:"name"`
-	Format   string   `json:"format"`
-	Kind     string   `json:"kind"`
-	Size     int64    `json:"size"`
-	Modified int64    `json:"modified"`
-	CopiedTo []string `json:"copiedTo"`
+	Name     string `json:"name"`
+	Format   string `json:"format"`
+	Kind     string `json:"kind"`
+	Folder   bool   `json:"folder"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"`
 }
 
 type Place struct {
@@ -34,7 +36,7 @@ type Problem struct {
 
 type Result struct {
 	ID       int64     `json:"id"`
-	Copied   int       `json:"copied"`
+	Moved    int       `json:"moved"`
 	Already  int       `json:"already"`
 	Deleted  int       `json:"deleted"`
 	Problems []Problem `json:"problems"`
@@ -42,22 +44,23 @@ type Result struct {
 
 type Library struct {
 	Downloads string
-	History   string
+
+	moves    map[int64][]move
+	scanning sync.Mutex
+	hashes   map[string][]byte
 }
 
-type sent struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Size     int64  `json:"size"`
-	Modified int64  `json:"modified"`
-	Copy     string `json:"copy"`
+type move struct {
+	name    string
+	to      string
+	already bool
 }
 
 var unfinished = map[string]bool{
 	".crdownload": true, ".part": true, ".partial": true, ".download": true, ".opdownload": true, ".tmp": true, ".aria2": true,
 }
 
-func (l Library) Files() ([]File, error) {
+func (l *Library) Files() ([]File, error) {
 	entries, err := os.ReadDir(l.Downloads)
 	if err != nil {
 		return nil, err
@@ -66,26 +69,20 @@ func (l Library) Files() ([]File, error) {
 	for _, e := range entries {
 		names[strings.ToLower(e.Name())] = true
 	}
-	copies := map[string][]sent{}
-	for _, s := range l.read() {
-		copies[s.Name] = append(copies[s.Name], s)
-	}
 	files := []File{}
 	for _, e := range entries {
-		name := e.Name()
-		if !e.Type().IsRegular() || skip(name, names) {
+		if !e.IsDir() && !e.Type().IsRegular() || skip(e.Name(), names) {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		file := File{Name: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), CopiedTo: []string{}}
-		file.Format, file.Kind = classify(name)
-		for _, s := range copies[name] {
-			if s.matches(info) && exists(s.Copy) {
-				file.CopiedTo = append(file.CopiedTo, filepath.Dir(s.Copy))
-			}
+		file := File{Name: e.Name(), Folder: e.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
+		file.Format, file.Kind = classify(file.Name, file.Folder)
+		if file.Folder {
+			// Adding up a big folder is slow, so the window asks for FolderSize afterwards.
+			file.Size = -1
 		}
 		files = append(files, file)
 	}
@@ -98,6 +95,7 @@ func skip(name string, names map[string]bool) bool {
 	if strings.HasPrefix(name, ".") || lower == "desktop.ini" || lower == "thumbs.db" || unfinished[filepath.Ext(lower)] {
 		return true
 	}
+	// Firefox keeps an empty "film.mp4" beside "film.mp4.part" until the download ends.
 	for ext := range unfinished {
 		if names[lower+ext] {
 			return true
@@ -106,8 +104,26 @@ func skip(name string, names map[string]bool) bool {
 	return false
 }
 
-func (l Library) Path(name string) (string, error) {
-	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, `/\`) {
+func (l *Library) FolderSize(name string) int64 {
+	path, err := l.Path(name)
+	if err != nil {
+		return 0
+	}
+	var total int64
+	filepath.WalkDir(path, func(_ string, e fs.DirEntry, err error) error {
+		if err == nil && e.Type().IsRegular() {
+			if info, err := e.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
+
+// Path only accepts names directly inside Downloads, so nothing outside it can be moved or deleted.
+func (l *Library) Path(name string) (string, error) {
+	if name == "" || name == "." || name == ".." || name != filepath.Base(name) || strings.ContainsAny(name, `/\`) {
 		return "", fs.ErrNotExist
 	}
 	path := filepath.Join(l.Downloads, name)
@@ -115,13 +131,13 @@ func (l Library) Path(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() {
+	if !info.IsDir() && !info.Mode().IsRegular() {
 		return "", fs.ErrNotExist
 	}
 	return path, nil
 }
 
-func (l Library) Copy(names []string, folder string) (Result, error) {
+func (l *Library) Move(names []string, folder string) (Result, error) {
 	result := Result{ID: time.Now().UnixNano() / 1000, Problems: []Problem{}}
 	target, err := os.Stat(folder)
 	if err != nil {
@@ -133,38 +149,43 @@ func (l Library) Copy(names []string, folder string) (Result, error) {
 	if downloads, err := os.Stat(l.Downloads); err == nil && os.SameFile(target, downloads) {
 		return result, errors.New("These files are already in Downloads. Choose a different folder.")
 	}
-	history := l.read()
+	done := []move{}
 	for _, name := range names {
-		copied, err := l.copyOne(name, folder)
+		m, err := l.moveOne(name, folder)
 		if err != nil {
 			result.Problems = append(result.Problems, Problem{name, reason(err)})
 			continue
 		}
-		if copied == nil {
+		done = append(done, m)
+		if m.already {
 			result.Already++
-			continue
+		} else {
+			result.Moved++
 		}
-		copied.ID = result.ID
-		history = append(history, *copied)
-		result.Copied++
 	}
-	if result.Copied == 0 {
-		return result, nil
+	if l.moves == nil {
+		l.moves = map[int64][]move{}
 	}
-	return result, l.write(history)
+	l.moves[result.ID] = done
+	return result, nil
 }
 
-func (l Library) copyOne(name, folder string) (*sent, error) {
+func (l *Library) moveOne(name, folder string) (move, error) {
 	from, err := l.Path(name)
 	if err != nil {
-		return nil, err
+		return move{}, err
 	}
-	info, err := os.Stat(from)
+	info, err := os.Lstat(from)
 	if err != nil {
-		return nil, err
+		return move{}, err
 	}
-	record := &sent{Name: name, Size: info.Size(), Modified: info.ModTime().UnixNano()}
 	ext := filepath.Ext(name)
+	if info.IsDir() {
+		ext = ""
+		if inside(folder, info) {
+			return move{}, errors.New("A folder can't be moved into itself.")
+		}
+	}
 	stem := strings.TrimSuffix(name, ext)
 	for n := 1; n < 10000; n++ {
 		target := filepath.Join(folder, name)
@@ -172,84 +193,87 @@ func (l Library) copyOne(name, folder string) (*sent, error) {
 			target = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, n, ext))
 		}
 		if there, err := os.Lstat(target); err == nil {
-			if record.matches(there) {
-				return nil, nil
+			if sameContent(from, info, target, there) {
+				return move{name, target, true}, trash(from)
 			}
 			continue
 		}
-		err := copyFile(from, target, info)
+		err := relocate(from, target)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
-		record.Copy = target
-		return record, err
+		return move{name, target, false}, err
 	}
-	return nil, errors.New("Too many files there share this name.")
+	return move{}, errors.New("Too many files there share this name.")
 }
 
-func copyFile(from, to string, info fs.FileInfo) error {
-	if done, err := cloneFile(from, to); done {
-		return err
+func inside(folder string, parent fs.FileInfo) bool {
+	for {
+		if info, err := os.Stat(folder); err == nil && os.SameFile(info, parent) {
+			return true
+		}
+		up := filepath.Dir(folder)
+		if up == folder {
+			return false
+		}
+		folder = up
 	}
-	source, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer source.Close()
-	temp, err := os.CreateTemp(filepath.Dir(to), ".tidy-copy-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	_, err = io.Copy(temp, source)
-	if closeErr := temp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Chmod(temp.Name(), info.Mode().Perm()); err != nil {
-		return err
-	}
-	if err := os.Chtimes(temp.Name(), info.ModTime(), info.ModTime()); err != nil {
-		return err
-	}
-	return renameWithoutReplacing(temp.Name(), to)
 }
 
-func (l Library) Undo(id int64) (Result, error) {
+var trash, rename = moveToTrash, renameWithoutReplacing
+
+// relocate never replaces what is already at the destination.
+func relocate(from, to string) error {
+	err := rename(from, to)
+	if !errors.Is(err, otherDrive) {
+		return err
+	}
+	// Copy under a hidden name first, so a half-finished copy never looks like the real file.
+	temp := filepath.Join(filepath.Dir(to), fmt.Sprintf(".tidy-%d", time.Now().UnixNano()))
+	defer os.RemoveAll(temp)
+	if err := copyItem(from, temp); err != nil {
+		return err
+	}
+	if err := renameWithoutReplacing(temp, to); err != nil {
+		return err
+	}
+	// The original goes to the Trash instead of being erased, in case the other drive is unplugged too early.
+	if err := trash(from); err != nil {
+		os.RemoveAll(to)
+		return err
+	}
+	return nil
+}
+
+func (l *Library) Undo(id int64) Result {
 	result := Result{ID: id, Problems: []Problem{}}
-	left := []sent{}
-	for _, s := range l.read() {
-		if s.ID != id {
-			left = append(left, s)
+	left := []move{}
+	for _, m := range l.moves[id] {
+		back := filepath.Join(l.Downloads, m.name)
+		err := error(fs.ErrExist)
+		if !exists(back) {
+			if m.already {
+				err = copyItem(m.to, back)
+			} else {
+				err = relocate(m.to, back)
+			}
+		}
+		if err != nil {
+			why := reason(err)
+			if errors.Is(err, fs.ErrExist) {
+				why = "It stayed where it is, because Downloads has a new file with this name."
+			}
+			result.Problems = append(result.Problems, Problem{m.name, why})
+			left = append(left, m)
 			continue
 		}
-		original, originalErr := os.Stat(filepath.Join(l.Downloads, s.Name))
-		copied, err := os.Lstat(s.Copy)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case originalErr != nil || !s.matches(original):
-			result.Problems = append(result.Problems, Problem{s.Name, "The copy was kept because the original in Downloads has changed or is gone."})
-			left = append(left, s)
-		case err != nil || !s.matches(copied):
-			result.Problems = append(result.Problems, Problem{s.Name, "The copy was kept because it has changed."})
-			left = append(left, s)
-		default:
-			if err := os.Remove(s.Copy); err != nil {
-				result.Problems = append(result.Problems, Problem{s.Name, reason(err)})
-				left = append(left, s)
-				continue
-			}
-			result.Copied++
-		}
+		result.Moved++
 	}
-	return result, l.write(left)
+	l.moves[id] = left
+	return result
 }
 
-var trash = moveToTrash
-
-func (l Library) Delete(names []string) Result {
+func (l *Library) Delete(names []string) Result {
 	result := Result{Problems: []Problem{}}
 	for _, name := range names {
 		path, err := l.Path(name)
@@ -265,9 +289,26 @@ func (l Library) Delete(names []string) Result {
 	return result
 }
 
-func (s sent) matches(info fs.FileInfo) bool {
-	gap := info.ModTime().UnixNano() - s.Modified
-	return info.Mode().IsRegular() && info.Size() == s.Size && gap > -int64(2*time.Second) && gap < int64(2*time.Second)
+func sameContent(a string, infoA fs.FileInfo, b string, infoB fs.FileInfo) bool {
+	if !infoA.Mode().IsRegular() || !infoB.Mode().IsRegular() || infoA.Size() != infoB.Size() {
+		return false
+	}
+	hashA, errA := hash(a)
+	hashB, errB := hash(b)
+	return errA == nil && errB == nil && bytes.Equal(hashA, hashB)
+}
+
+func hash(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, file); err != nil {
+		return nil, err
+	}
+	return sum.Sum(nil), nil
 }
 
 func exists(path string) bool {
@@ -275,37 +316,14 @@ func exists(path string) bool {
 	return err == nil
 }
 
-func (l Library) read() []sent {
-	list := []sent{}
-	data, err := os.ReadFile(l.History)
-	if err != nil || json.Unmarshal(data, &list) != nil {
-		return []sent{}
-	}
-	return list
-}
-
-func (l Library) write(list []sent) error {
-	data, err := json.Marshal(list)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(l.History), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(l.History+".new", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(l.History+".new", l.History)
-}
-
 func reason(err error) string {
 	var linkErr *os.LinkError
 	var pathErr *fs.PathError
 	switch {
 	case errors.Is(err, fs.ErrPermission):
-		return "It is in use, or you don't have permission to save there."
+		return "It is in use, or you don't have permission to move it there."
 	case errors.Is(err, fs.ErrNotExist):
-		return "It is no longer in Downloads."
+		return "It is no longer there."
 	case errors.As(err, &linkErr):
 		return linkErr.Err.Error()
 	case errors.As(err, &pathErr):

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"log"
@@ -25,10 +26,18 @@ import (
 //go:embed all:frontend
 var assets embed.FS
 
+//go:embed wails.json
+var project []byte
+
+const (
+	releases = "https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest"
+	website  = "https://praveenchourasia01.github.io/tidy-downloads/#open"
+)
+
 type App struct {
 	ctx     context.Context
 	mu      sync.Mutex
-	library tidy.Library
+	library *tidy.Library
 	places  []tidy.Place
 }
 
@@ -53,14 +62,14 @@ func (a *App) Load() (View, error) {
 	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places}, explain(err, "Downloads")
 }
 
-func (a *App) Copy(names []string, folder string) (tidy.Result, error) {
+func (a *App) Move(names []string, folder string) (tidy.Result, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	result, err := a.library.Copy(names, folder)
+	result, err := a.library.Move(names, folder)
 	return result, explain(err, filepath.Base(folder))
 }
 
-func (a *App) Undo(id int64) (tidy.Result, error) {
+func (a *App) Undo(id int64) tidy.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.library.Undo(id)
@@ -72,8 +81,35 @@ func (a *App) Delete(names []string) tidy.Result {
 	return a.library.Delete(names)
 }
 
+func (a *App) Duplicates() ([][]string, error) {
+	groups, err := a.library.Duplicates()
+	return groups, explain(err, "Downloads")
+}
+
+func (a *App) FolderSize(name string) int64 {
+	return a.library.FolderSize(name)
+}
+
+func (a *App) NewVersion() string {
+	return tidy.NewVersion(releases, version())
+}
+
+func (a *App) OpenWebsite() {
+	runtime.BrowserOpenURL(a.ctx, website)
+}
+
+func version() string {
+	var file struct {
+		Info struct {
+			ProductVersion string `json:"productVersion"`
+		} `json:"info"`
+	}
+	json.Unmarshal(project, &file)
+	return file.Info.ProductVersion
+}
+
 func (a *App) ChooseFolder() (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Choose where the copies go", CanCreateDirectories: true})
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Choose where the files go", CanCreateDirectories: true})
 }
 
 func (a *App) Reveal(name string) error {
@@ -84,6 +120,7 @@ func (a *App) Reveal(name string) error {
 	return tidy.Reveal(path)
 }
 
+// Closing the window waits here until a move in progress is done.
 func (a *App) finishWork(context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -127,7 +164,7 @@ func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil {
+	if err != nil || !info.Mode().IsRegular() {
 		http.NotFound(w, r)
 		return
 	}
@@ -137,22 +174,17 @@ func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
 }
 
 func newApp() (*App, error) {
-	settings, err := os.UserConfigDir()
-	if err != nil {
-		return nil, err
-	}
 	downloads, places, err := tidy.Places()
 	if err != nil {
 		return nil, err
 	}
-	history := filepath.Join(settings, "Tidy Downloads", "copies.json")
 	if home := os.Getenv("TIDY_TEST_HOME"); home != "" {
-		downloads, history = filepath.Join(home, "Downloads"), filepath.Join(home, "copies.json")
+		downloads = filepath.Join(home, "Downloads")
 		for i := range places {
 			places[i].Path = filepath.Join(home, places[i].Name)
 		}
 	}
-	return &App{library: tidy.Library{Downloads: downloads, History: history}, places: places}, nil
+	return &App{library: &tidy.Library{Downloads: downloads}, places: places}, nil
 }
 
 func main() {

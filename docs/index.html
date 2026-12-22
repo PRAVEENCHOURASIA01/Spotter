@@ -4,50 +4,82 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tidy Downloads: sort your Downloads folder, free</title>
-<meta name="description" content="A free app for Mac and Windows that sorts your Downloads by format and copies files where you want them. Your originals stay put until you delete them.">
+<meta name="description" content="A free app for Mac and Windows that sorts your Downloads by type, moves files where they belong, and clears out duplicates.">
 <meta property="og:title" content="Tidy Downloads">
-<meta property="og:description" content="Sort your Downloads folder without risking a single file. Free for Mac and Windows.">
+<meta property="og:description" content="Sort your Downloads folder in a few clicks. Free for Mac and Windows.">
+<meta property="og:image" content="https://praveenchourasia01.github.io/tidy-downloads/app-light.webp">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
 <header>
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">Tidy Downloads</a>
   <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">Source code</a>
 </header>
 <main>
   <section class="hero">
-    <h1>Your Downloads folder, finally sorted</h1>
-    <p>See everything you've downloaded, grouped by format. Pick a file, pick a folder, and a copy goes there. Your originals stay put until you delete them.</p>
-    <div class="buttons">
-      <a class="button" id="mac" href="#mac-steps">Get it for Mac</a>
-      <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
+    <div>
+      <h1>Your Downloads folder, finally sorted</h1>
+      <p>Everything you've downloaded, in folders by type. Pick a file, click where it belongs, and it moves there.</p>
+      <div class="buttons">
+        <a class="button" id="mac" href="#mac-steps">Get it for Mac</a>
+        <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
+      </div>
+      <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">See how to install it</a></p>
     </div>
-    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">See how to install it</a></p>
-    <picture>
-      <source srcset="app-dark.webp" media="(prefers-color-scheme: dark)">
-      <img class="window" src="app-light.webp" width="2400" height="1520" alt="The Tidy Downloads window: folders for each file format, and two wallpapers selected to be copied to Pictures">
-    </picture>
+    <div id="scene" class="scene" aria-hidden="true"></div>
   </section>
 
-  <section class="steps">
-    <h2>How it works</h2>
-    <ol>
-      <li><h3>Open the app</h3><p>PDFs, photos, documents and the rest are already in virtual folders. These exist only in the app, so nothing changes on your disk.</p></li>
-      <li><h3>Choose where files go</h3><p>Send wallpapers to Pictures and your ID card to Documents. Drag them there, or select them and click a folder.</p></li>
-      <li><h3>Leave the rest</h3><p>Sorted files leave their virtual folder. Delete what you don't need. Anything you don't touch simply stays in Downloads.</p></li>
-    </ol>
+  <section class="try">
+    <div class="try-top">
+      <div>
+        <h2><span class="big">Try it here</span><span class="little">See it work</span></h2>
+        <p class="big">This is the real app with sample files. Click, drag, delete, undo. Nothing on your computer is touched.</p>
+        <p class="little">This is the real app with sample files. Open this page on a computer to try it yourself.</p>
+      </div>
+      <button type="button" id="again" class="button">Start over</button>
+    </div>
+    <div id="window" class="window">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <iframe id="demo" src="demo/" title="Tidy Downloads demo with sample files"></iframe>
+      <noscript><img src="app-light.webp" width="2400" height="1520" alt="The Tidy Downloads window, with folders for each type of file"></noscript>
+    </div>
   </section>
 
-  <section class="safe">
-    <h2>Made to be safe</h2>
-    <ul>
-      <li><b>Sorting only makes copies.</b> The original stays in Downloads until you choose to delete it.</li>
-      <li><b>Deleting asks first.</b> Files go to the Trash or Recycle Bin, so you can get them back.</li>
-      <li><b>It never replaces a file.</b> If the name is taken, the copy gets a number.</li>
-      <li><b>You can undo.</b> One click takes back the copies you just made.</li>
-      <li><b>Files stay on your computer.</b> Nothing is uploaded, and there is no tracking.</li>
-    </ul>
+  <section class="features">
+    <article class="wide">
+      <div class="play twins" aria-hidden="true">
+        <figure><i></i><figcaption>myimage.png</figcaption></figure>
+        <figure><i></i><figcaption>myimage (1).png</figcaption></figure>
+        <figure><i></i><figcaption>myimage (2).png</figcaption></figure>
+      </div>
+      <h3>Downloaded it twice?</h3>
+      <p>Duplicates finds files with exactly the same content, even if the names differ. Keep one and remove the rest in one click.</p>
+    </article>
+    <article>
+      <div class="play sizes" aria-hidden="true">
+        <span style="--from: 2; --to: 0; --size: 94%; --kind: #7a4fc9">Holiday clip.mp4<b>1.8 GB</b></span>
+        <span style="--from: 0; --to: 3; --size: 7%; --kind: #cf3f36">Invoice.pdf<b>71 KB</b></span>
+        <span style="--from: 3; --to: 1; --size: 58%; --kind: #94711c">Photos.zip<b>942 MB</b></span>
+        <span style="--from: 1; --to: 2; --size: 38%; --kind: #3a86a0">Goa trip<b>612 MB</b></span>
+      </div>
+      <h3>See what fills your disk</h3>
+      <p>Sort by size and the biggest files and folders come first. Or sort by date to find the oldest.</p>
+    </article>
+    <article>
+      <div class="play undo" aria-hidden="true"><div class="folder"><i></i><u></u><b></b></div><span>Undo</span></div>
+      <h3>Changed your mind?</h3>
+      <p>Click Undo and the files you just moved are back in Downloads.</p>
+    </article>
+    <article class="wide safe">
+      <h3>Made to be safe</h3>
+      <ul>
+        <li><b>It never replaces a file.</b> If the name is taken, the one you move gets a number.</li>
+        <li><b>Deleted files go to the Trash</b> or the Recycle Bin, so you can get them back.</li>
+        <li><b>Your files stay on your computer.</b> Nothing is uploaded and there is no tracking. The app only goes online to check for a new version.</li>
+      </ul>
+    </article>
   </section>
 
   <section id="open">
@@ -84,39 +116,6 @@
   <button class="button main" autofocus>Got it</button>
 </dialog>
 <footer><p>Tidy Downloads is free and open source. <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/issues">Report a problem</a></p></footer>
-<script>
-const system = /Windows/.test(navigator.userAgent) ? "windows" : "mac";
-for (const id of [system, system + "-steps"]) {
-  const node = document.getElementById(id);
-  node.parentElement.prepend(node);
-}
-document.getElementById(system).classList.add("main");
-const next = document.getElementById("next");
-const titles = { mac: "Install it on your Mac", windows: "Your download has started" };
-for (const id in titles) {
-  document.getElementById(id).onclick = event => {
-    if (id === "mac") event.preventDefault();
-    const steps = document.getElementById(id + "-steps").cloneNode(true);
-    if (id === "mac") steps.querySelector(".copy").textContent = "Copy";
-    document.getElementById("next-title").textContent = titles[id];
-    document.getElementById("next-steps").replaceChildren(...steps.children);
-    next.showModal();
-    next.scrollTop = 0;
-  };
-}
-next.lastElementChild.onclick = () => next.close();
-document.addEventListener("click", async event => {
-  if (!event.target.matches(".copy")) return;
-  const code = event.target.previousElementSibling;
-  getSelection().selectAllChildren(code);
-  try {
-    await navigator.clipboard.writeText(code.textContent);
-    event.target.textContent = "Copied";
-  } catch {
-    event.target.textContent = "Press Command and C";
-  }
-  setTimeout(() => event.target.textContent = "Copy", 2500);
-});
-</script>
+<script src="site.js"></script>
 </body>
 </html>

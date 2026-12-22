@@ -1,10 +1,23 @@
 const $ = id => document.getElementById(id);
 let api;
-const kinds = { image: "Image", pdf: "PDF", document: "Document", sheet: "Spreadsheet", slides: "Slides", video: "Video", audio: "Audio", archive: "Archive", installer: "Installer", other: "File" };
+const kinds = {
+  image: ["Image", "Images"], pdf: ["PDF", "PDFs"], document: ["Document", "Documents"], sheet: ["Spreadsheet", "Spreadsheets"],
+  slides: ["Presentation", "Presentations"], video: ["Video", "Videos"], audio: ["Audio", "Audio"], archive: ["Zip file", "Zip files"],
+  installer: ["App", "Apps"], folder: ["Folder", "Folders"], other: ["File", "Other files"],
+};
 const visual = new Set(["png", "jpeg", "gif", "webp", "avif", "bmp", "heic", "heif", "svg", "tiff", "ico"]);
+const orders = {
+  new: (a, b) => b.modified - a.modified,
+  old: (a, b) => a.modified - b.modified,
+  large: (a, b) => b.size - a.size,
+  small: (a, b) => (a.size < 0) - (b.size < 0) || a.size - b.size,
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+};
 
 let view = { files: [], places: [] };
+let byName = new Map();
 let folders = [];
+let twins = null;
 let open = null;
 let query = "";
 let selected = new Set();
@@ -15,16 +28,20 @@ let viewing = null;
 let busy = "";
 let failure = "";
 let extra = [];
+let lastMove = 0;
+let pressed = false;
 let layout = localStorage.getItem("layout") === "list" ? "list" : "icons";
+let order = orders[localStorage.getItem("order")] ? localStorage.getItem("order") : "new";
 
-const files = n => n === 1 ? "1 file" : `${n.toLocaleString()} files`;
-const copies = n => n === 1 ? "1 copy" : `${n.toLocaleString()} copies`;
-const label = format => format ? format.toUpperCase() : "No format";
+const isFolder = name => byName.get(name)?.folder;
+const files = (n, names = []) => `${n.toLocaleString()} ${names.some(isFolder) ? "item" : "file"}${n === 1 ? "" : "s"}`;
+const copies = n => n === 1 ? "1 extra copy" : `${n.toLocaleString()} extra copies`;
 const baseName = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
-const total = list => list.reduce((sum, file) => sum + file.size, 0);
-const previewURL = file => `/preview/${encodeURIComponent(file.name)}?v=${file.modified}`;
+const total = list => list.reduce((sum, file) => sum + Math.max(file.size, 0), 0);
+const previewURL = file => `preview/${encodeURIComponent(file.name)}?v=${file.modified}`;
 
 function size(bytes) {
+  if (bytes < 0) return "…";
   if (bytes < 1000) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let i = -1;
@@ -57,37 +74,84 @@ function icon(name, className = "") {
 }
 
 function page(file, large) {
+  if (file.kind === "folder") return el("div", { className: large ? "dir large" : "dir" });
   return el("div", { className: large ? "page large" : "page", style: `--kind: var(--${file.kind})` }, el("span", { textContent: file.format ? file.format.toUpperCase() : "FILE" }));
 }
 
+// A decoded 12-megapixel photo takes about 50 MB, so tiles show small versions, made one at a time as they scroll into view.
+const thumbs = new Map();
+let queue = [];
+let shrinking = false;
+const watcher = new IntersectionObserver(entries => {
+  entries.filter(entry => entry.isIntersecting).forEach(entry => { watcher.unobserve(entry.target); queue.push(entry.target); });
+  shrink();
+}, { root: $("content"), rootMargin: "200px" });
+
 function picture(file, fallback) {
-  const img = el("img", { src: previewURL(file), alt: "", loading: "lazy", decoding: "async", draggable: false });
-  img.onerror = () => img.replaceWith(fallback());
+  const url = previewURL(file);
+  if (thumbs.get(url) === "") return fallback();
+  const img = el("img", { alt: "", draggable: false, onerror: () => img.replaceWith(fallback()) });
+  if (file.format === "svg") img.src = url;
+  else if (thumbs.has(url)) img.src = thumbs.get(url);
+  else { img.dataset.full = url; watcher.observe(img); }
   return img;
 }
 
-function group() {
-  const map = new Map();
-  view.files.filter(file => !file.copiedTo.length).forEach(file => {
-    if (!map.has(file.format)) map.set(file.format, { format: file.format, kind: file.kind, files: [] });
-    map.get(file.format).files.push(file);
-  });
-  folders = [...map.values()].sort((a, b) => (a.format === "") - (b.format === "") || b.files.length - a.files.length || a.format.localeCompare(b.format));
+async function shrink() {
+  if (shrinking) return;
+  shrinking = true;
+  for (let img; img = queue.shift();) {
+    if (!img.isConnected) continue;
+    const url = img.dataset.full;
+    if (!thumbs.has(url)) thumbs.set(url, await smaller(url).catch(() => ""));
+    thumbs.get(url) ? img.src = thumbs.get(url) : img.onerror();
+  }
+  shrinking = false;
 }
+
+async function smaller(url) {
+  const full = new Image();
+  full.src = url;
+  await full.decode();
+  const scale = Math.min(1, 360 / Math.max(full.naturalWidth, full.naturalHeight));
+  const canvas = el("canvas", { width: Math.max(1, Math.round(full.naturalWidth * scale)), height: Math.max(1, Math.round(full.naturalHeight * scale)) });
+  canvas.getContext("2d").drawImage(full, 0, 0, canvas.width, canvas.height);
+  full.src = "";
+  const blob = await new Promise(done => canvas.toBlob(done, /\.(jpe?g|heic|heif)\?/i.test(url) ? "image/jpeg" : "image/png", .85));
+  return URL.createObjectURL(blob);
+}
+
+function forgetOldThumbs() {
+  const current = new Set(view.files.map(previewURL));
+  thumbs.forEach((small, url) => {
+    if (current.has(url)) return;
+    URL.revokeObjectURL(small);
+    thumbs.delete(url);
+  });
+}
+
+function group() {
+  byName = new Map(view.files.map(file => [file.name, file]));
+  folders = Object.keys(kinds).map(kind => ({ kind, files: view.files.filter(file => file.kind === kind) })).filter(folder => folder.files.length);
+  if (order === "large") folders.sort((a, b) => total(b.files) - total(a.files));
+}
+
+const pairs = () => (twins || []).map(names => names.map(name => byName.get(name)).filter(Boolean)).filter(list => list.length > 1);
+const extras = () => pairs().flatMap(list => list.slice(1).map(file => file.name));
 
 function drawNav() {
   const item = (id, name, count, mark) => {
-    const button = el("button", { onclick: () => visit(id) }, mark, el("span", { textContent: name }), el("small", { textContent: count.toLocaleString() }));
+    const button = el("button", { onclick: () => visit(id) }, mark, el("span", { textContent: name }), el("small", { textContent: count === null ? "" : count.toLocaleString() }));
     if (open === id) button.setAttribute("aria-current", "page");
     return button;
   };
-  $("nav").replaceChildren(item(null, "Downloads", view.files.length, icon("download")));
+  $("nav").replaceChildren(item(null, "Downloads", view.files.length, icon("download")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")));
   if (!folders.length) return;
   $("nav").append(el("h2", { textContent: "Virtual folders" }));
   folders.forEach(folder => {
     const mark = icon("folder", "folder");
     mark.style.setProperty("--kind", `var(--${folder.kind})`);
-    $("nav").append(item(folder.format, label(folder.format), folder.files.length, mark));
+    $("nav").append(item(folder.kind, kinds[folder.kind][1], folder.files.length, mark));
   });
 }
 
@@ -97,16 +161,16 @@ function folderCard(folder) {
     const lines = () => el("div", {}, el("i"), el("i"), el("i"));
     art.append(el("div", { className: "sheet" }, visual.has(file.format) ? picture(file, lines) : lines()));
   });
-  art.append(el("div", { className: "front", textContent: folder.format ? `.${folder.format}` : "" }));
-  return el("button", { className: "case", style: `--kind: var(--${folder.kind})`, onclick: () => visit(folder.format) },
-    art, el("b", { textContent: label(folder.format) }), el("small", { textContent: `${files(folder.files.length)}, ${size(total(folder.files))}` }));
+  const formats = [...new Set(folder.files.map(file => file.format).filter(Boolean))];
+  art.append(el("div", { className: "front" }, el("span", { textContent: formats.slice(0, 2).map(format => format.toUpperCase()).join(", ") + (formats.length > 2 ? "…" : "") })));
+  return el("button", { className: "case", style: `--kind: var(--${folder.kind})`, onclick: () => visit(folder.kind) },
+    art, el("b", { textContent: kinds[folder.kind][1] }), el("small", { textContent: `${files(folder.files.length, folder.files.map(file => file.name))}, ${size(total(folder.files))}` }));
 }
 
-function tile(file) {
+function tile(file, note = "") {
   const thumb = el("div", { className: "thumb" }, visual.has(file.format) ? picture(file, () => page(file)) : page(file));
-  const places = [...new Set(file.copiedTo.map(baseName))];
   const details = [
-    el("span", { className: "copied", textContent: places.length ? `Copied to ${places.join(", ")}` : "" }),
+    el("span", { className: "note", textContent: note }),
     el("span", { className: "date", textContent: day(file.modified) }),
     el("span", { className: "size", textContent: size(file.size) }),
   ];
@@ -116,8 +180,8 @@ function tile(file) {
   pick.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); look(file.name); } };
   pick.ondragstart = event => {
     if (!selected.has(file.name)) { selected = new Set([file.name]); anchor = file.name; mark(); }
-    event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData("text/plain", copies(selected.size));
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", files(selected.size, [...selected]));
     document.body.classList.add("dragging");
   };
   pick.ondragend = () => document.body.classList.remove("dragging");
@@ -130,38 +194,65 @@ function empty(title, text) {
   return el("div", { className: "empty" }, el("b", { textContent: title }), el("span", { textContent: text }));
 }
 
+function twinGroup(list) {
+  return el("section", { className: "twins" },
+    el("h2", {}, el("span", { textContent: list[0].name }), el("small", { textContent: `${list.length} copies, ${size(list[0].size)} each` })),
+    el("div", { className: `files ${layout}` }, ...list.map((file, i) => tile(file, i ? "Extra copy" : "Keep this one"))));
+}
+
 function draw() {
   const words = query.trim().toLowerCase();
-  const source = open === null ? view.files : (folders.find(f => f.format === open)?.files || []);
-  shown = words ? source.filter(file => file.name.toLowerCase().includes(words)) : source;
+  const matches = file => file.name.toLowerCase().includes(words);
+  const duplicates = open === "duplicates";
+  const groups = duplicates ? pairs().filter(list => list.some(matches)) : [];
+  const source = duplicates ? pairs().flat() : open === null ? view.files : view.files.filter(file => file.kind === open);
+  shown = duplicates ? groups.flat() : source.filter(matches).sort(orders[order]);
+  const visible = new Set(shown.map(file => file.name));
+  selected = new Set([...selected].filter(name => visible.has(name)));
   tiles = new Map();
+  queue = [];
+  watcher.disconnect();
   drawNav();
   $("home").hidden = open === null;
+  $("sorting").hidden = duplicates;
+  $("sort").value = order;
   $("as-icons").setAttribute("aria-pressed", layout === "icons");
   $("as-list").setAttribute("aria-pressed", layout === "list");
-  $("title").textContent = open === null ? "Downloads" : `${label(open)} files`;
-  $("subtitle").textContent = shown.length ? `${files(shown.length)}, ${size(total(shown))}` : "";
+  $("title").textContent = open === null ? "Downloads" : duplicates ? "Duplicates" : kinds[open][1];
+  const spare = extras();
+  const freed = size(total(spare.map(name => byName.get(name))));
+  $("subtitle").textContent = duplicates ? (spare.length ? `${copies(spare.length)}, ${freed}` : "") : shown.length ? `${files(shown.length, shown.map(file => file.name))}, ${size(total(shown))}` : "";
   const parts = [];
   if (failure) parts.push(empty("Can't open Downloads", failure));
+  else if (duplicates && !twins) parts.push(empty("Looking for duplicates…", "Comparing what is inside each file, not just its name."));
+  else if (duplicates && !source.length) parts.push(empty("No duplicates", "Every file in Downloads is different."));
   else if (!view.files.length) parts.push(empty("Downloads is empty", "Files you download will show up here."));
-  else if (!source.length) parts.push(empty(`No ${label(open)} files left to sort`, "Go back to Downloads to see all your files."));
+  else if (!source.length) parts.push(empty(`No ${kinds[open][1].toLowerCase()} left to sort`, "Go back to Downloads to see the rest."));
   else if (!shown.length) parts.push(empty("No matching files", `Nothing here has “${query.trim()}” in its name.`));
-  else {
-    if (open === null && !words && folders.length) parts.push(el("div", { className: "folders" }, ...folders.map(folderCard)), el("h2", { textContent: "All files" }));
-    parts.push(el("div", { className: `files ${layout}` }, ...shown.map(tile)));
+  else if (duplicates) {
+    if (!words) parts.push(el("div", { className: "summary" },
+      el("p", { textContent: `${spare.length === 1 ? "This file has" : "These files have"} exactly the same content as one you keep. Removing ${spare.length === 1 ? "it" : "them"} frees ${freed}.` }),
+      el("button", { className: "delete strong", onclick: () => ask(extras()) }, icon("trash"), el("span", { textContent: `Remove ${copies(spare.length)}` }))));
+    parts.push(...groups.map(twinGroup));
+  } else {
+    if (open === null && !words) parts.push(el("div", { className: "folders" }, ...folders.map(folderCard)), el("h2", { textContent: "All files" }));
+    parts.push(el("div", { className: `files ${layout}` }, ...shown.map(file => tile(file))));
   }
   $("content").replaceChildren(...parts);
   mark();
 }
 
+const selectable = () => open === "duplicates" ? extras().filter(name => tiles.has(name)) : shown.map(file => file.name);
+
 function mark() {
   tiles.forEach((pick, name) => pick.setAttribute("aria-pressed", selected.has(name)));
   const n = selected.size;
-  const everything = shown.length > 0 && shown.every(file => selected.has(file.name));
-  $("all").textContent = everything ? "Clear selection" : "Select all";
-  $("all").disabled = !shown.length;
-  $("picked").textContent = busy || (n ? `${files(n)} selected` : "Nothing selected");
-  $("hint").textContent = n ? "Copy or delete" : "Click files to select them";
+  const pool = selectable();
+  const everything = pool.length > 0 && pool.every(name => selected.has(name));
+  $("all").textContent = everything ? "Clear selection" : open === "duplicates" ? "Select extras" : "Select all";
+  $("all").disabled = !pool.length;
+  $("picked").textContent = busy || (n ? `${files(n, [...selected])} selected` : "Nothing selected");
+  $("hint").textContent = n ? size(total([...selected].map(name => byName.get(name)))) : "Click files to select them";
   $("dock").classList.toggle("ready", n > 0 && !busy);
   document.querySelectorAll("#places .place").forEach(button => button.disabled = Boolean(busy) || !n);
   $("delete").disabled = Boolean(busy) || !n;
@@ -181,19 +272,32 @@ function choose(name, range) {
   mark();
 }
 
-function visit(format) {
-  open = format;
+function visit(place) {
+  open = place;
   query = $("search").value = "";
   selected.clear();
   anchor = null;
   draw();
   $("content").scrollTop = 0;
+  if (open === "duplicates") findTwins();
+}
+
+async function findTwins() {
+  const before = JSON.stringify(twins);
+  let found = [];
+  try { found = await api.Duplicates(); } catch (error) { toast(String(error)); }
+  if (open !== "duplicates") return;
+  const fresh = !selected.size || JSON.stringify(found) !== before;
+  twins = found;
+  draw();
+  if (fresh) selected = new Set(extras());
+  mark();
 }
 
 function drawPlaces(box, names) {
   const button = (place, mark, action) => {
     const node = el("button", { className: "place", title: place.path || "", onclick: action }, mark, el("span", { textContent: place.name }));
-    node.ondragover = event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; node.classList.add("over"); };
+    node.ondragover = event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; node.classList.add("over"); };
     node.ondragleave = () => node.classList.remove("over");
     node.ondrop = event => { event.preventDefault(); node.classList.remove("over"); document.body.classList.remove("dragging"); action(); };
     return node;
@@ -233,7 +337,7 @@ function toast(text, { problems = [], undo = 0 } = {}) {
   if (!problems.length) toastTimer = setTimeout(() => $("toast").hidden = true, 12000);
 }
 
-async function work(action, doing = "Copying…") {
+async function work(action, doing = "Moving…") {
   if (busy) return false;
   busy = doing;
   mark();
@@ -243,7 +347,6 @@ async function work(action, doing = "Copying…") {
   } catch (error) {
     worked = false;
     toast(String(error));
-    $("viewer-hint").textContent = String(error);
   }
   busy = "";
   await load();
@@ -254,15 +357,14 @@ async function send(names, folder) {
   if (!names.length) return false;
   const at = shown.findIndex(file => file.name === viewing);
   const worked = await work(async () => {
-    const result = await api.Copy(names, folder);
+    const result = await api.Move(names, folder);
     const place = baseName(folder);
     const parts = [];
-    if (result.copied) parts.push(`${copies(result.copied)} saved in ${place}.`);
-    if (result.already) parts.push(`${files(result.already)} already in ${place}.`);
-    if (result.problems.length) parts.push(`${files(result.problems.length)} could not be copied:`);
-    toast(parts.join(" "), { problems: result.problems, undo: result.copied ? result.id : 0 });
-    $("viewer-hint").textContent = result.problems.length ? result.problems[0].reason : result.copied ? `Copied to ${place}` : `Already in ${place}`;
-    if (!viewing) selected.clear();
+    if (result.moved) parts.push(`${files(result.moved, names)} moved to ${place}.`);
+    if (result.already) parts.push(`${files(result.already)} ${result.already === 1 ? "was" : "were"} already in ${place}, so the extra ${result.already === 1 ? "one" : "ones"} went to the ${view.trash}.`);
+    if (result.problems.length) parts.push(`${files(result.problems.length, names)} could not be moved:`);
+    if (result.moved || result.already) lastMove = result.id;
+    toast(parts.join(" "), { problems: result.problems, undo: result.moved || result.already ? result.id : 0 });
   });
   moveOn(at);
   return worked;
@@ -276,9 +378,12 @@ function moveOn(at) {
 
 function ask(names) {
   if (busy || !names.length || $("confirm").open) return;
-  const copied = view.files.some(file => names.includes(file.name) && file.copiedTo.length);
-  $("confirm-title").textContent = names.length === 1 ? `Delete “${names[0]}”?` : `Delete ${files(names.length)}?`;
-  $("confirm-text").textContent = `${names.length === 1 ? "It moves" : "They move"} from Downloads to the ${view.trash}, so you can still get ${names.length === 1 ? "it" : "them"} back until you empty it.${copied ? " Copies you saved in other folders stay there." : ""}`;
+  const lost = open === "duplicates" ? pairs().filter(list => list.every(file => names.includes(file.name))) : [];
+  // One identical copy stays in Downloads, so there is nothing to lose and no need to ask.
+  if (open === "duplicates" && !lost.length) return remove(names);
+  const one = names.length === 1;
+  $("confirm-title").textContent = one ? `Delete “${names[0]}”?` : `Delete ${files(names.length, names)}?`;
+  $("confirm-text").textContent = `${lost.length ? `You ticked every copy of “${lost[0][0].name}”, so none will be left. ` : ""}${one ? "It moves" : "They move"} from Downloads to the ${view.trash}, so you can still get ${one ? "it" : "them"} back until you empty it.`;
   $("confirm-yes").textContent = `Move to ${view.trash}`;
   $("confirm").returnValue = "";
   $("confirm").onclose = () => { if ($("confirm").returnValue === "yes") remove(names); };
@@ -290,8 +395,8 @@ async function remove(names) {
   await work(async () => {
     const result = await api.Delete(names);
     const parts = [];
-    if (result.deleted) parts.push(`${files(result.deleted)} moved to the ${view.trash}.`);
-    if (result.problems.length) parts.push(`${files(result.problems.length)} could not be deleted:`);
+    if (result.deleted) parts.push(`${files(result.deleted, names)} moved to the ${view.trash}.`);
+    if (result.problems.length) parts.push(`${files(result.problems.length, names)} could not be deleted:`);
     toast(parts.join(" "), { problems: result.problems });
   }, "Deleting…");
   moveOn(at);
@@ -300,9 +405,12 @@ async function remove(names) {
 function takeBack(id) {
   work(async () => {
     const result = await api.Undo(id);
-    const text = result.copied ? `Undone. ${copies(result.copied)} removed; the originals are still in Downloads.` : result.problems.length ? "Nothing was removed." : "Those copies were already gone.";
-    toast(text, { problems: result.problems });
-  });
+    if (!result.problems.length) lastMove = 0;
+    const parts = [];
+    if (result.moved) parts.push(`Undone. ${files(result.moved)} back in Downloads.`);
+    if (result.problems.length) parts.push(`${files(result.problems.length)} could not be brought back:`);
+    toast(parts.join(" ") || "There was nothing to undo.", { problems: result.problems });
+  }, "Undoing…");
 }
 
 function look(name) {
@@ -310,10 +418,9 @@ function look(name) {
   if (!file) return;
   viewing = name;
   $("viewer-name").textContent = name;
-  $("viewer-info").textContent = `${kinds[file.kind]}, ${size(file.size)}, ${day(file.modified)}`;
-  $("viewer-hint").textContent = file.copiedTo.length ? `Copied to ${[...new Set(file.copiedTo.map(baseName))].join(", ")}` : "Copy to";
+  $("viewer-info").textContent = `${kinds[file.kind][0]}, ${size(file.size)}, ${day(file.modified)}`;
   const plain = () => page(file, true);
-  $("viewer-file").replaceChildren(visual.has(file.format) ? picture(file, plain) : file.format === "pdf" ? el("iframe", { src: previewURL(file), title: name }) : plain());
+  $("viewer-file").replaceChildren(visual.has(file.format) ? el("img", { src: previewURL(file), alt: "", onerror: event => event.target.replaceWith(plain()) }) : file.format === "pdf" ? el("iframe", { src: previewURL(file), title: name }) : plain());
   const at = shown.indexOf(file);
   $("previous").disabled = at === 0;
   $("next").disabled = at === shown.length - 1;
@@ -326,6 +433,7 @@ function step(by) {
 }
 
 async function load() {
+  const known = byName;
   try {
     view = await api.Load();
     failure = "";
@@ -333,23 +441,46 @@ async function load() {
     view = { ...view, files: [] };
     failure = String(error);
   }
+  view.files.forEach(file => { if (file.folder) file.size = known.get(file.name)?.size ?? -1; });
   document.body.classList.toggle("darwin", view.system === "darwin");
   $("reveal").textContent = `Show in ${view.fileManager || "folder"}`;
-  const names = new Set(view.files.map(file => file.name));
-  selected = new Set([...selected].filter(name => names.has(name)));
-  group();
+  $("promise").textContent = `Files you delete go to the ${view.trash}, so you can get them back.`;
+  if (open !== "duplicates") twins = null;
+  redraw();
+  forgetOldThumbs();
+  allPlaces();
+  measure(view.files);
+  if (open === "duplicates") findTwins();
+}
+
+function redraw() {
   const top = $("content").scrollTop;
+  group();
   draw();
   $("content").scrollTop = top;
-  allPlaces();
+}
+
+async function measure(list) {
+  let changed = false;
+  for (const file of list.filter(file => file.folder)) {
+    const bytes = await api.FolderSize(file.name);
+    if (list !== view.files) return;
+    if (bytes === file.size) continue;
+    file.size = bytes;
+    changed = true;
+  }
+  if (changed) await released();
+  // Redrawing in the middle of a drag would cancel it.
+  if (changed && list === view.files && !document.body.classList.contains("dragging")) redraw();
 }
 
 $("search").oninput = event => { query = event.target.value; selected.clear(); draw(); };
+const selectAll = () => { selected = new Set(selectable()); mark(); };
 $("all").onclick = () => {
-  const everything = shown.every(file => selected.has(file.name));
-  selected = new Set(everything ? [] : shown.map(file => file.name));
-  mark();
+  if (selectable().every(name => selected.has(name))) { selected.clear(); mark(); } else selectAll();
 };
+$("sort").onchange = event => { order = event.target.value; localStorage.setItem("order", order); group(); draw(); $("content").scrollTop = 0; };
+$("update").onclick = () => api.OpenWebsite();
 const arrange = to => { layout = to; localStorage.setItem("layout", to); draw(); };
 $("as-icons").onclick = () => arrange("icons");
 $("as-list").onclick = () => arrange("list");
@@ -359,7 +490,7 @@ $("next").onclick = () => step(1);
 $("delete").onclick = () => ask([...selected]);
 $("viewer-delete").onclick = () => ask([viewing]);
 $("close").onclick = () => $("viewer").close();
-$("reveal").onclick = () => api.Reveal(viewing).catch(error => $("viewer-hint").textContent = String(error));
+$("reveal").onclick = () => api.Reveal(viewing).catch(error => toast(String(error)));
 $("viewer").onclick = event => { if (event.target === $("viewer")) $("viewer").close(); };
 $("viewer").onclose = () => {
   const pick = tiles.get(viewing);
@@ -382,12 +513,28 @@ document.onkeydown = event => {
   }
   const command = event.metaKey || event.ctrlKey;
   if (command && event.key === "f") { event.preventDefault(); $("search").focus(); }
-  if (command && event.key === "a" && event.target !== $("search")) { event.preventDefault(); selected = new Set(shown.map(file => file.name)); mark(); }
+  if (command && event.key === "a" && event.target !== $("search")) { event.preventDefault(); selectAll(); }
+  if (command && event.key === "z" && event.target !== $("search") && lastMove) { event.preventDefault(); takeBack(lastMove); }
   if (event.key === "Escape") { selected.clear(); mark(); }
 };
-window.onfocus = () => { if (api && !busy && !viewing && !$("confirm").open) load(); };
-function start() {
+addEventListener("pointerdown", () => pressed = true, true);
+["pointerup", "pointercancel", "dragstart", "dragend"].forEach(kind => addEventListener(kind, () => pressed = false, true));
+const pause = ms => new Promise(done => setTimeout(done, ms));
+async function released() {
+  for (let i = 0; pressed && i < 20; i++) await pause(100);
+}
+// The click that brings the window forward is still going on here. Redrawing now would remove the button under it.
+window.onfocus = async () => {
+  await pause(200);
+  await released();
+  if (api && !busy && !viewing && !$("confirm").open) load();
+};
+async function start() {
   api = window.go?.main?.App;
-  api ? load() : setTimeout(start, 50);
+  if (!api) return setTimeout(start, 50);
+  await load();
+  const version = await api.NewVersion();
+  $("update").hidden = !version;
+  $("update").firstChild.textContent = `Version ${version} is out`;
 }
 start();

@@ -29,8 +29,17 @@ var kindOf = func() map[string]string {
 	return m
 }()
 
-func classify(name string) (format, kind string) {
+// macOS shows these folders as if they were single files.
+var packages = map[string]string{"app": "installer", "pages": "document", "rtfd": "document", "numbers": "sheet", "key": "slides"}
+
+func classify(name string, folder bool) (format, kind string) {
 	format = strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+	if folder {
+		if kind, ok := packages[format]; ok {
+			return format, kind
+		}
+		return "", "folder"
+	}
 	if format == "" || len(format) > 12 || strings.ContainsAny(format, " ()") {
 		return "", "other"
 	}

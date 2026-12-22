@@ -1,0 +1,104 @@
+// The website shows the real app screens. This file stands in for the part that touches real files.
+const fresh = () => [
+  ["Mountain wallpaper.jpg", "jpeg", "image", 3.4e6, 0.1], ["Ocean evening.jpg", "jpeg", "image", 4.1e6, 0.2], ["Electricity bill June.pdf", "pdf", "pdf", 184e3, 0.4],
+  ["Goa trip", "", "folder", 612e6, 1], ["Holiday clip.mp4", "mp4", "video", 1.84e9, 1.2], ["Ocean evening (1).jpg", "jpeg", "image", 4.1e6, 1.5],
+  ["Resume.docx", "docx", "document", 48e3, 2], ["Train ticket.pdf", "pdf", "pdf", 96e3, 3], ["Desert wallpaper.jpg", "jpeg", "image", 2.9e6, 3.5],
+  ["ID card photo.jpeg", "jpeg", "image", 845e3, 4], ["Photos backup.zip", "zip", "archive", 942e6, 5], ["Monthly budget.xlsx", "xlsx", "sheet", 64e3, 6],
+  ["Train ticket (1).pdf", "pdf", "pdf", 96e3, 2.5], ["Ocean evening (2).jpg", "jpeg", "image", 4.1e6, 0.9], ["Voice note.m4a", "m4a", "audio", 1.3e6, 8],
+  ["Forest morning.jpg", "jpeg", "image", 3.7e6, 9], ["Zoom.pkg", "pkg", "installer", 88e6, 12], ["Rent agreement.pdf", "pdf", "pdf", 210e3, 14], ["Invoice 0042.pdf", "pdf", "pdf", 71e3, 20],
+].map(([name, format, kind, size, days]) => ({ name, format, kind, size, folder: kind === "folder", modified: Math.round(opened - days * 864e5) }));
+const opened = Date.now();
+const windows = /Windows/.test(navigator.userAgent);
+let pretend = fresh();
+let sent = [];
+const take = names => { const gone = pretend.filter(file => names.includes(file.name)); pretend = pretend.filter(file => !gone.includes(file)); return gone; };
+const result = values => ({ id: 0, moved: 0, already: 0, deleted: 0, problems: [], ...values });
+
+window.go = { main: { App: {
+  Load: async () => ({
+    system: windows ? "windows" : "darwin", fileManager: windows ? "File Explorer" : "Finder", trash: windows ? "Recycle Bin" : "Trash",
+    files: pretend.map(file => ({ ...file })).sort((a, b) => b.modified - a.modified),
+    places: ["Pictures", "Documents", "Desktop", windows ? "Videos" : "Movies", "Music"].map(name => ({ name, path: `/${name}` })),
+  }),
+  Move: async names => { sent.push(take(names)); return result({ id: sent.length, moved: sent.at(-1).length }); },
+  Undo: async id => { const back = sent[id - 1] || []; sent[id - 1] = []; pretend.push(...back); return result({ moved: back.length }); },
+  Delete: async names => result({ deleted: take(names).length }),
+  Duplicates: async () => {
+    const same = new Map();
+    pretend.forEach(file => { const name = file.name.replace(/ \(\d\)(?=\.)/, ""); same.set(name, [...(same.get(name) || []), file.name].sort((a, b) => a.length - b.length || a.localeCompare(b))); });
+    return [...same.values()].filter(names => names.length > 1);
+  },
+  FolderSize: async name => pretend.find(file => file.name === name)?.size ?? 0,
+  NewVersion: async () => "",
+  OpenWebsite: async () => {},
+  ChooseFolder: async () => "/Work",
+  Reveal: async () => { throw "This is a demo, so there is no real file to show."; },
+} } };
+
+const rest = ms => new Promise(done => setTimeout(done, ms));
+let turn = 0;
+let touched = false;
+let visible = false;
+let later;
+let pointer;
+
+async function press(run, node) {
+  if (run !== turn || !node) throw "stopped";
+  const box = $("content").getBoundingClientRect();
+  const spot = node.getBoundingClientRect();
+  if ($("content").contains(node) && (spot.top < box.top + 80 || spot.bottom > box.bottom - 120)) $("content").scrollTop += spot.top - box.top - box.height / 3;
+  const at = node.getBoundingClientRect();
+  pointer.style.transform = `translate(${at.left + at.width / 2}px, ${at.top + at.height / 2}px)`;
+  await rest(850);
+  if (run !== turn) throw "stopped";
+  pointer.firstChild.animate([{ transform: "scale(1)" }, { transform: "scale(.78)" }, { transform: "scale(1)" }], 260);
+  node.click();
+  await rest(450);
+}
+
+const inNav = name => [...document.querySelectorAll("#nav button")].find(button => button.textContent.startsWith(name));
+
+async function play() {
+  if (touched || !visible) return;
+  const run = ++turn;
+  pointer.style.opacity = 1;
+  try {
+    while (run === turn) {
+      pretend = fresh();
+      sent = [];
+      $("toast").hidden = true;
+      visit(null);
+      await load();
+      await rest(1200);
+      await press(run, tiles.get("Mountain wallpaper.jpg"));
+      await press(run, tiles.get("Ocean evening.jpg"));
+      await press(run, $("places").firstChild);
+      await rest(1700);
+      await press(run, inNav("Duplicates"));
+      await rest(1100);
+      await press(run, document.querySelector(".summary button"));
+      await rest(1900);
+      await press(run, inNav("Downloads"));
+      await rest(1600);
+    }
+  } catch (error) {
+    if (error !== "stopped") throw error;
+  }
+}
+
+function stop() {
+  turn++;
+  clearTimeout(later);
+  pointer.style.opacity = 0;
+}
+
+addEventListener("load", () => {
+  pointer = el("div", { style: "position:fixed;left:0;top:0;z-index:9;pointer-events:none;opacity:0;transform:translate(60vw,60vh);transition:transform .8s cubic-bezier(.4,0,.2,1),opacity .4s" });
+  pointer.innerHTML = '<svg viewBox="0 0 24 24" style="width:30px;height:30px;transform-origin:4px 3px;fill:#111;stroke:#fff;stroke-width:1.500;filter:drop-shadow(0 2px 4px #0006)"><path d="M4 3v16l4.500-4 2.800 6 2.700-1.200-2.800-6H17z"/></svg>';
+  document.body.append(pointer);
+  ["pointerdown", "keydown"].forEach(kind => addEventListener(kind, () => { touched = true; stop(); }));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // A mouse that is only passing by pauses the show. A click or a key hands the app over to the visitor.
+  ["pointermove", "wheel"].forEach(kind => addEventListener(kind, () => { if (touched) return; stop(); later = setTimeout(play, 4000); }, { passive: true }));
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; stop(); play(); }, { threshold: .35 }).observe(document.body);
+});

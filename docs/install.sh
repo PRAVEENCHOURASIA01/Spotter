@@ -2,7 +2,8 @@
 set -euo pipefail
 
 work=""
-trap '[ -z "$work" ] || rm -rf "$work"' EXIT
+fresh=""
+trap '[ -z "$work" ] || rm -rf "$work"; [ -z "$fresh" ] || rm -rf "$fresh"' EXIT
 
 stop() {
   echo "$1" >&2
@@ -25,8 +26,12 @@ main() {
   codesign --verify --deep --strict "$work/Tidy Downloads.app" || stop "The download is damaged. Please try again."
 
   mkdir -p "$folder"
+  # Copy the new version next to the old one first, so a full disk can't leave you without the app.
+  fresh="$folder/.Tidy Downloads.new"
+  rm -rf "$fresh"
+  ditto "$work/Tidy Downloads.app" "$fresh" || stop "The app could not be copied to $folder. Nothing was changed. Check your free space, then try again."
   rm -rf "$app"
-  ditto "$work/Tidy Downloads.app" "$app"
+  mv "$fresh" "$app"
   echo "Installed in $folder. Opening it now."
   echo "If your Mac asks about your Downloads folder, click Allow."
   open "$app"

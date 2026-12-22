@@ -24,11 +24,14 @@
   <symbol id="i-Movies" viewBox="0 0 24 24"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v11A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 5zm5 4v6l5-3z"/></symbol>
   <symbol id="i-Music" viewBox="0 0 24 24"><path d="M9 17.500V6l10-2v11.500M9 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zm10-2a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 4.500h4M7 7l.700 11a1.500 1.500 0 0 0 1.500 1.500h5.600a1.500 1.500 0 0 0 1.500-1.500L17 7M10.500 10.500v5.500m3-5.500v5.500"/></symbol>
+  <symbol id="i-copies" viewBox="0 0 24 24"><path d="M10 8.500h8a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-8A1.500 1.500 0 0 1 8.500 18v-8A1.500 1.500 0 0 1 10 8.500zM5.500 15.500A1.500 1.500 0 0 1 4.500 14V6A1.500 1.500 0 0 1 6 4.500h8a1.500 1.500 0 0 1 1.500 1"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7.500 5v14m0 0L4 15.500M7.500 19l3.500-3.500M16.500 19V5m0 0L13 8.500M16.500 5 20 8.500"/></symbol>
 </svg>
 
 <aside class="glass">
   <nav id="nav" aria-label="Folders"></nav>
-  <p class="promise">Originals stay in Downloads until you delete them.</p>
+  <button id="update" hidden><b></b><span>See how to get it</span></button>
+  <p id="promise" class="promise"></p>
 </aside>
 
 <section id="stage">
@@ -38,6 +41,7 @@
       <h1 id="title">Downloads</h1>
       <p id="subtitle"></p>
     </div>
+    <label id="sorting" class="sort glass" title="Sort files"><svg><use href="#i-sort"/></svg><select id="sort" aria-label="Sort files"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="large">Largest first</option><option value="small">Smallest first</option><option value="name">By name</option></select></label>
     <div class="glass switch" role="group" aria-label="View">
       <button id="as-icons" aria-label="Icons" title="Icons"><svg><use href="#i-grid"/></svg></button>
       <button id="as-list" aria-label="List" title="List"><svg><use href="#i-list"/></svg></button>
@@ -66,7 +70,7 @@
     <div id="viewer-file"></div>
     <button id="next" class="round" aria-label="Next file"><svg><use href="#i-next"/></svg></button>
   </div>
-  <div class="viewer-dock"><span id="viewer-hint">Copy to</span><div id="viewer-places" class="places"></div></div>
+  <div class="viewer-dock"><span id="viewer-hint">Move to</span><div id="viewer-places" class="places"></div></div>
 </dialog>
 <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <h2 id="confirm-title"></h2>

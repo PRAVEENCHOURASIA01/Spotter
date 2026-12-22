@@ -11,19 +11,11 @@ import (
 
 const FileManager = "Finder"
 
-func cloneFile(from, to string) (bool, error) {
-	err := unix.Clonefile(from, to, unix.CLONE_NOFOLLOW)
-	if errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EXDEV) {
-		return false, nil
-	}
-	if err != nil {
-		return true, &os.LinkError{Op: "copy", Old: from, New: to, Err: err}
-	}
-	return true, nil
-}
+var otherDrive = unix.EXDEV
 
 func renameWithoutReplacing(from, to string) error {
 	err := unix.RenamexNp(from, to, unix.RENAME_EXCL)
+	// USB sticks formatted as exFAT or FAT32 don't support RENAME_EXCL.
 	if errors.Is(err, unix.ENOTSUP) && !exists(to) {
 		return os.Rename(from, to)
 	}
