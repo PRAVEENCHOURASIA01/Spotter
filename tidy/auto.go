@@ -218,7 +218,7 @@ func (a *Auto) Tick(now time.Time) {
 		if errors.Is(problem, fs.ErrPermission) {
 			s.Blocked = NoPermission
 		} else if problem != nil {
-			s.Blocked = reason(problem)
+			s.Blocked = Reason(problem)
 		}
 		if problem != nil {
 			return nil
@@ -336,7 +336,7 @@ func (a *Auto) move(f File, now time.Time) {
 			a.update(func(s *settings) error {
 				s.Moving = nil
 				if w, ok := s.Waiting[f.Name]; ok {
-					w.Why, w.Retry = reason(err), now.Add(retryAfter).UnixMilli()
+					w.Why, w.Retry = Reason(err), now.Add(retryAfter).UnixMilli()
 					s.Waiting[f.Name] = w
 				}
 				return nil
@@ -391,7 +391,7 @@ func (a *Auto) Undo(ids []int64) Result {
 	for _, id := range ids {
 		s, err := a.load()
 		if err != nil {
-			result.Problems = append(result.Problems, Problem{"Undo", reason(err)})
+			result.Problems = append(result.Problems, Problem{"Undo", Reason(err)})
 			break
 		}
 		for _, m := range s.Moved {
@@ -422,13 +422,13 @@ func (a *Auto) bringBack(m Moved) error {
 		return errors.New(newFileInDownloads)
 	}
 	if _, err := a.update(func(s *settings) error { s.Stay[m.Name] = m.File; return nil }); err != nil {
-		return errors.New(reason(err))
+		return errors.New(Reason(err))
 	}
 	if err := relocate(m.Path, back); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return errors.New(newFileInDownloads)
 		}
-		return errors.New(reason(err))
+		return errors.New(Reason(err))
 	}
 	a.update(func(s *settings) error {
 		s.Stay[m.Name] = fileID(back)

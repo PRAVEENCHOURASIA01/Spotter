@@ -5,7 +5,7 @@ const kinds = {
   slides: ["Presentation", "Presentations"], video: ["Video", "Videos"], audio: ["Audio", "Audio"], archive: ["Zip file", "Zip files"],
   installer: ["App", "Apps"], folder: ["Folder", "Folders"], other: ["File", "Other files"],
 };
-const pages = { automatic: "Automatic tidying", cleanup: "Clean up", duplicates: "Duplicates", support: "Support this app" };
+const pages = { automatic: "Automatic tidying", cleanup: "Clean up", duplicates: "Duplicates", tools: "PDF tools", support: "Support this app" };
 // The UPI ID that support goes to. While it is empty, the app never mentions support.
 const upi = "9301650119@ybl";
 const amounts = [["50", "₹50"], ["100", "₹100"], ["500", "₹500"], ["any", "Any amount"]];
@@ -24,6 +24,9 @@ let folders = [];
 let twins = null;
 let clean = null;
 let auto = null;
+// Both count up, so an answer that was asked for before the latest change or reload can be thrown away.
+let edits = 0;
+let loads = 0;
 let offer = null;
 let thanks = null;
 let amount = "50";
@@ -47,7 +50,7 @@ const files = (n, names = []) => `${n.toLocaleString()} ${names.some(isFolder) ?
 const copies = n => n === 1 ? "1 extra copy" : `${n.toLocaleString()} extra copies`;
 const baseName = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const total = list => list.reduce((sum, file) => sum + Math.max(file.size, 0), 0);
-const previewURL = file => `preview/${encodeURIComponent(file.name)}?v=${file.modified}`;
+const previewURL = file => `preview/${encodeURIComponent(file.id || file.name)}?v=${file.modified}`;
 
 function size(bytes) {
   if (bytes < 0) return "…";
@@ -133,7 +136,7 @@ async function smaller(url) {
 function forgetOldThumbs() {
   const current = new Set(view.files.map(previewURL));
   thumbs.forEach((small, url) => {
-    if (current.has(url)) return;
+    if (current.has(url) || url.startsWith("preview/elsewhere")) return;
     URL.revokeObjectURL(small);
     thumbs.delete(url);
   });
@@ -162,7 +165,7 @@ function drawNav() {
     if (open === id) button.setAttribute("aria-current", "page");
     return button;
   };
-  $("nav").replaceChildren(item(null, "Downloads", view.files.length, icon("download")), item("automatic", pages.automatic, null, icon("auto")), item("cleanup", pages.cleanup, null, icon("clean")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")));
+  $("nav").replaceChildren(item(null, "Downloads", view.files.length, icon("download")), item("automatic", pages.automatic, null, icon("auto")), item("cleanup", pages.cleanup, null, icon("clean")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")), item("tools", pages.tools, null, icon("pdf")));
   $("support").hidden = !upi;
   open === "support" ? $("support").setAttribute("aria-current", "page") : $("support").removeAttribute("aria-current");
   if (!folders.length) return;
@@ -224,7 +227,9 @@ function draw() {
   const matches = file => file.name.toLowerCase().includes(words);
   const duplicates = open === "duplicates";
   const cleanup = open === "cleanup";
-  const plain = open === "automatic" || open === "support";
+  const pdf = open === "tools";
+  const choosingFiles = pdf && job?.tool && job.stage === "choose" && options().length > 0;
+  const plain = open === "automatic" || open === "support" || pdf;
   const groups = duplicates ? pairs().filter(list => list.some(matches)) : [];
   const source = plain ? [] : cleanup ? sections().flatMap(section => section.files) : duplicates ? pairs().flat() : open === null ? view.files : view.files.filter(file => file.kind === open);
   shown = duplicates ? groups.flat() : cleanup ? source : source.filter(matches).sort(orders[order]);
@@ -235,20 +240,24 @@ function draw() {
   watcher.disconnect();
   drawNav();
   $("home").hidden = open === null;
-  $("sorting").hidden = open in pages;
+  $("home").title = pdf && job ? "Back" : "Back to Downloads";
+  $("home").setAttribute("aria-label", $("home").title);
+  $("sorting").hidden = open in pages && !choosingFiles;
   $("layouts").hidden = plain;
-  $("searching").hidden = $("all").hidden = plain || cleanup;
+  $("searching").hidden = (plain || cleanup) && !choosingFiles;
+  $("all").hidden = plain || cleanup;
   $("dock").classList.toggle("bare", plain);
   $("sort").value = order;
   $("as-icons").setAttribute("aria-pressed", layout === "icons");
   $("as-list").setAttribute("aria-pressed", layout === "list");
-  $("title").textContent = open === null ? "Downloads" : pages[open] || kinds[open][1];
+  $("title").textContent = open === null ? "Downloads" : pdf ? pdfTitle() : pages[open] || kinds[open][1];
   const spare = extras();
   const freed = size(total(spare.map(name => byName.get(name))));
   $("subtitle").textContent = duplicates ? (spare.length ? `${copies(spare.length)}, ${freed}` : "") : shown.length ? `${files(shown.length, shown.map(file => file.name))}, ${size(total(shown))}` : "";
   const parts = [];
   if (open === "automatic") parts.push(...automaticPage());
   else if (open === "support") parts.push(supportPage());
+  else if (pdf) parts.push(...pdfPage());
   else if (failure) parts.push(empty("Can't open Downloads", failure));
   else if (duplicates && !twins) parts.push(empty("Looking for duplicates…", "Comparing the names and what is inside each file."));
   else if (duplicates && !source.length) parts.push(empty("No duplicates", "No file in Downloads has an extra copy."));
@@ -268,7 +277,8 @@ function draw() {
     if (open === null && !words) parts.push(el("div", { className: "folders" }, ...folders.map(folderCard)), el("h2", { textContent: "All files" }));
     parts.push(el("div", { className: `files ${layout}` }, ...shown.map(file => tile(file))));
   }
-  $("content").replaceChildren(...parts);
+  // Putting the same page back would make its pictures load again and lose the cursor.
+  if (parts[0] !== $("content").firstChild) $("content").replaceChildren(...parts);
   mark();
 }
 
@@ -284,6 +294,8 @@ function mark() {
   $("picked").textContent = busy || (n ? `${files(n, [...selected])} selected` : "Nothing selected");
   $("hint").textContent = n ? size(total([...selected].map(name => byName.get(name)))) : "Click files to select them";
   $("dock").classList.toggle("ready", n > 0 && !busy);
+  $("to-pdf").hidden = !canStart([...selected].map(name => byName.get(name)));
+  $("to-pdf").disabled = Boolean(busy);
   document.querySelectorAll("#places .place").forEach(button => button.disabled = Boolean(busy) || !n);
   $("delete").disabled = Boolean(busy) || !n;
   $("viewer-delete").disabled = Boolean(busy);
@@ -304,6 +316,7 @@ function choose(name, range) {
 }
 
 function visit(place) {
+  leavePDF();
   open = place;
   query = $("search").value = "";
   selected.clear();
@@ -381,8 +394,11 @@ function soon(seconds) {
 
 // Runs a change on the Automatic page and always shows what is really saved afterwards.
 async function change(action) {
+  edits++;
   try { await action(); } catch (error) { toast(String(error)); }
-  auto = await api.Automatic().catch(() => auto);
+  const mine = ++edits;
+  const next = await api.Automatic().catch(() => auto);
+  if (mine === edits) auto = next;
   if (open === "automatic") redraw();
 }
 
@@ -491,8 +507,10 @@ function bringBack(items) {
 }
 
 async function checkAutomatic() {
+  const before = edits;
   const next = await api.Automatic();
   await released();
+  if (before !== edits) return;
   const old = new Set((auto?.moved || []).map(item => item.id));
   const arrived = auto ? next.moved.filter(item => !old.has(item.id) && !item.undone && !item.already) : [];
   if (arrived.length) {
@@ -688,15 +706,16 @@ function step(by) {
 
 async function load() {
   const known = byName;
-  try {
-    view = await api.Load();
-    failure = "";
-  } catch (error) {
-    view = { ...view, files: [] };
-    failure = String(error);
-  }
-  auto = await api.Automatic().catch(() => auto);
-  if (upi) thanks = await api.Support().catch(() => thanks);
+  const mine = ++loads;
+  const before = edits;
+  const [next, problem] = await api.Load().then(found => [found, ""], error => [{ ...view, files: [] }, String(error)]);
+  const automatic = await api.Automatic().catch(() => auto);
+  const support = upi ? await api.Support().catch(() => thanks) : thanks;
+  // Redrawing between pressing and letting go would lose the click.
+  await released();
+  if (mine !== loads) return;
+  [view, failure, thanks] = [next, problem, support];
+  if (before === edits) auto = automatic;
   view.files.forEach(file => { if (file.folder) file.size = known.get(file.name)?.size ?? -1; });
   document.body.classList.toggle("darwin", view.system === "darwin");
   $("reveal").textContent = `Show in ${view.fileManager || "folder"}`;
@@ -742,7 +761,8 @@ $("update").onclick = () => api.OpenWebsite();
 const arrange = to => { layout = to; localStorage.setItem("layout", to); draw(); };
 $("as-icons").onclick = () => arrange("icons");
 $("as-list").onclick = () => arrange("list");
-$("home").onclick = () => visit(null);
+$("home").onclick = () => open === "tools" ? stepBack() : visit(null);
+$("to-pdf").onclick = () => startWith(shown.filter(file => selected.has(file.name)));
 $("support").onclick = () => visit("support");
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
@@ -760,7 +780,8 @@ $("viewer").onclose = () => {
 };
 document.onkeydown = event => {
   if ($("confirm").open) return;
-  if (event.target !== $("search") && (event.key === "Delete" || event.key === "Backspace" && event.metaKey)) {
+  const typing = event.target.tagName === "INPUT";
+  if (!typing && (event.key === "Delete" || event.key === "Backspace" && event.metaKey)) {
     event.preventDefault();
     ask(viewing ? [viewing] : [...selected]);
     return;
@@ -772,8 +793,8 @@ document.onkeydown = event => {
   }
   const command = event.metaKey || event.ctrlKey;
   if (command && event.key === "f") { event.preventDefault(); $("search").focus(); }
-  if (command && event.key === "a" && event.target !== $("search")) { event.preventDefault(); selectAll(); }
-  if (command && event.key === "z" && event.target !== $("search") && lastMove) { event.preventDefault(); takeBack(lastMove); }
+  if (command && event.key === "a" && !typing) { event.preventDefault(); selectAll(); }
+  if (command && event.key === "z" && !typing && lastMove) { event.preventDefault(); takeBack(lastMove); }
   if (event.key === "Escape") { selected.clear(); mark(); }
 };
 addEventListener("pointerdown", () => pressed = true, true);

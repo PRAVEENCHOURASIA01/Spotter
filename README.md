@@ -1,6 +1,6 @@
 # Tidy Downloads
 
-A free app for Mac and Windows that shows your Downloads in folders by type, moves files where you want them (by itself, if you like), and clears out what you no longer need.
+A free app for Mac and Windows that shows your Downloads in folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
 
 **Get it:** https://praveenchourasia01.github.io/tidy-downloads/
 
@@ -35,6 +35,18 @@ Choose a folder for a type of file once, and new downloads of that type move the
 
 To remove the app on Windows, switch that off first, then delete the file. On a Mac, move the app to the Trash. The background copy notices and removes itself.
 
+## PDF tools
+
+Photos to one PDF, join PDFs, take pages out, save pages as pictures, and make a PDF smaller.
+
+- Everything happens on your computer and works without internet.
+- The originals are never changed. The result is a new file in Downloads that never replaces another one.
+- After joining PDFs or taking pages out, the app compares every page of the new PDF with the original. If a page looks different, nothing is saved.
+- Making a PDF smaller lowers the detail of its pictures to what is still sharp on paper (150 dots per inch). Text stays text. If it can't save at least a tenth, it says so and leaves it.
+- PDFs with a password, and PDFs whose owner doesn't allow it, are refused.
+- A digital signature doesn't count in the new file. The app says so when there is one.
+- iPhone photos (HEIC) work on a Mac, not on Windows.
+
 ## Build it yourself
 
 You need Go 1.27 and [Wails 2](https://wails.io).
@@ -48,5 +60,9 @@ Run the tests with `go test ./...`. To try the app on sample files, set `TIDY_TE
 The website is in `docs`. Its demo uses the real app screens, so after changing `frontend`, copy them over:
 
 ```bash
-cp frontend/app.js frontend/style.css docs/demo/
+cp frontend/app.js frontend/pdf.js frontend/style.css docs/demo/
 ```
+
+## Made with
+
+[Wails](https://wails.io), [PDFium](https://pdfium.googlesource.com/pdfium/) through [go-pdfium](https://github.com/klippa-app/go-pdfium), [pdfcpu](https://github.com/pdfcpu/pdfcpu) and other free libraries. Their licenses are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

@@ -361,3 +361,18 @@ func TestRealTrash(t *testing.T) {
 	found, _ := filepath.Glob(filepath.VolumeName(l.Downloads) + `\$Recycle.Bin\*\$R*.pdf`)
 	same(t, len(found) > 0, true)
 }
+
+func TestAddNeverReplaces(t *testing.T) {
+	l, _ := setup(t, "Rent.pdf")
+	from := filepath.Join(t.TempDir(), "new.pdf")
+	write(t, from, "new")
+	name, err := l.Add(from, "Rent.pdf")
+	if err != nil || name == "Rent.pdf" {
+		t.Fatalf("saved as %q: %v", name, err)
+	}
+	for file, want := range map[string]string{"Rent.pdf": "Rent.pdf", name: "new"} {
+		if data, err := os.ReadFile(filepath.Join(l.Downloads, file)); err != nil || string(data) != want {
+			t.Errorf("%s holds %q: %v", file, data, err)
+		}
+	}
+}

@@ -40,6 +40,7 @@ window.go = { main: { App: {
   Load: async () => ({
     system: windows ? "windows" : "darwin", fileManager: windows ? "File Explorer" : "Finder", trash: windows ? "Recycle Bin" : "Trash",
     files: pretend.map(file => ({ ...file })).sort((a, b) => b.modified - a.modified),
+    photos: ["jpeg", "png"],
     places: ["Pictures", "Documents", "Desktop", windows ? "Videos" : "Movies", "Music"].map(name => ({ name, path: `/${name}` })),
   }),
   Move: async names => { routine.waiting = routine.waiting.filter(item => !names.includes(item.name)); sent.push(take(names)); return result({ id: sent.length, moved: sent.at(-1).length }); },
@@ -75,6 +76,25 @@ window.go = { main: { App: {
     pretend.forEach(file => { const name = file.name.replace(/ \(\d\)(?=\.)/, ""); same.set(name, [...(same.get(name) || []), file.name].sort((a, b) => a.length - b.length || a.localeCompare(b))); });
     return [...same.values()].filter(names => names.length > 1);
   },
+  BringFiles: async () => { throw "This is a demo, so it can't open your own files."; },
+  CountPages: async name => ({ "Rent agreement.pdf": 9, "Electricity bill June.pdf": 2 })[name] || 1,
+  ClosePDF: async () => {},
+  PDFProgress: async () => steps,
+  StopPDF: async () => { steps.stop = true; },
+  MakePDF: async (tool, names, pages) => {
+    const [first] = names.map(name => name.replace(/\.[^.]+$/, ""));
+    const used = pretend.filter(file => names.includes(file.name));
+    const before = used.reduce((sum, file) => sum + file.size, 0);
+    steps = { doing: tool === "photos" || tool === "pictures" ? "write" : "check", done: 0, total: tool === "photos" ? names.length : pages.length || 4 };
+    for (; steps.done < steps.total; steps.done++) { await rest(1100 / steps.total); if (steps.stop) throw "Stopped."; }
+    const together = names.length > 1 ? `${first} and ${names.length - 1} more` : first;
+    const many = tool === "pictures" && pages.length > 1;
+    const plan = { photos: [`${together}.pdf`, before], join: [`${together}.pdf`, before], pages: [`${first} ${pages.length === 1 ? `page ${pages[0]}` : `${pages.length} pages`}.pdf`, before * .6], smaller: [`${first} smaller.pdf`, before * .3], pictures: [many ? `${first} pictures` : `${first} page ${pages[0]}.jpg`, 9e5] };
+    let [name, bytes] = plan[tool];
+    for (let n = 2; pretend.some(file => file.name === name); n++) name = plan[tool][0].replace(/(\.\w+)?$/, ` (${n})$1`);
+    pretend.push({ name, format: many ? "" : tool === "pictures" ? "jpeg" : "pdf", kind: many ? "folder" : tool === "pictures" ? "image" : "pdf", size: Math.round(bytes), folder: many, modified: Date.now() });
+    return { name, folder: many, size: Math.round(bytes), before, signed: false };
+  },
   FolderSize: async name => pretend.find(file => file.name === name)?.size ?? 0,
   NewVersion: async () => "",
   OpenWebsite: async () => {},
@@ -82,6 +102,7 @@ window.go = { main: { App: {
   Reveal: async () => { throw "This is a demo, so there is no real file to show."; },
 } } };
 
+let steps = {};
 let turn = 0;
 let touched = false;
 let visible = false;
@@ -130,6 +151,14 @@ async function play() {
       await rest(1500);
       for (let i = 0; i < 60 && run === turn && !routine.moved.length; i++) await rest(100);
       await rest(2600);
+      const card = (kind, name) => [...document.querySelectorAll(kind)].find(node => node.textContent.startsWith(name));
+      await press(run, inNav("PDF tools"));
+      await rest(900);
+      await press(run, card(".tool", "Join PDFs"));
+      await press(run, document.querySelectorAll("#content .pick")[0]);
+      await press(run, document.querySelectorAll("#content .pick")[1]);
+      await press(run, $("go"));
+      await rest(3200);
       await press(run, inNav("Clean up"));
       await rest(1500);
       await press(run, $("free-now"));
@@ -149,6 +178,10 @@ function stop() {
 }
 
 addEventListener("load", () => {
+  pageURL = (file, n) => {
+    const lines = Array.from({ length: 11 }, (_, i) => `<path d="M18 ${44 + i * 11}h${i % 4 === 3 ? 48 : 104 - (i * n) % 17}"/>`).join("");
+    return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="140" height="198"><path fill="#fff" d="M0 0h140v198H0z"/><path fill="none" stroke="#17201d" stroke-width="6" d="M18 26h${40 + (n * 13) % 40}"/><g fill="none" stroke="#b8c2be" stroke-width="3">${lines}</g></svg>`)}`;
+  };
   pointer = el("div", { style: "position:fixed;left:0;top:0;z-index:9;pointer-events:none;opacity:0;transform:translate(60vw,60vh);transition:transform .8s cubic-bezier(.4,0,.2,1),opacity .4s" });
   pointer.innerHTML = '<svg viewBox="0 0 24 24" style="width:30px;height:30px;transform-origin:4px 3px;fill:#111;stroke:#fff;stroke-width:1.500;filter:drop-shadow(0 2px 4px #0006)"><path d="M4 3v16l4.500-4 2.800 6 2.700-1.200-2.800-6H17z"/></svg>';
   document.body.append(pointer);

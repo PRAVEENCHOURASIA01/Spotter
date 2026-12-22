@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PRAVEENCHOURASIA01/tidy-downloads/pdf"
 	"github.com/PRAVEENCHOURASIA01/tidy-downloads/tidy"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -44,6 +45,7 @@ type App struct {
 	library *tidy.Library
 	places  []tidy.Place
 	auto    *tidy.Auto
+	desk    desk
 
 	testing  bool
 	syncing  sync.Mutex
@@ -57,6 +59,7 @@ type View struct {
 	Trash       string       `json:"trash"`
 	Files       []tidy.File  `json:"files"`
 	Places      []tidy.Place `json:"places"`
+	Photos      []string     `json:"photos"`
 }
 
 func (a *App) Load() (View, error) {
@@ -69,7 +72,7 @@ func (a *App) Load() (View, error) {
 			places = append(places, place)
 		}
 	}
-	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places}, explain(err, "Downloads")
+	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places, pdf.PhotoFormats}, explain(err, "Downloads")
 }
 
 func (a *App) Move(names []string, folder string) (tidy.Result, error) {
@@ -193,6 +196,7 @@ func (a *App) finishWork(ctx context.Context) bool {
 	if a.finished.Load() {
 		return false
 	}
+	a.StopPDF()
 	done := make(chan bool)
 	go func() {
 		a.mu.Lock()
@@ -232,13 +236,17 @@ var previews = map[string]string{
 }
 
 func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
+	if id, found := strings.CutPrefix(r.URL.Path, "/page/"); found {
+		a.servePage(w, r, id)
+		return
+	}
 	name, found := strings.CutPrefix(r.URL.Path, "/preview/")
 	kind := previews[strings.ToLower(filepath.Ext(name))]
 	if !found || kind == "" {
 		http.NotFound(w, r)
 		return
 	}
-	path, err := a.library.Path(name)
+	path, err := a.find(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

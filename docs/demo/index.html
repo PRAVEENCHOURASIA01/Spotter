@@ -29,6 +29,11 @@
   <symbol id="i-auto" viewBox="0 0 24 24"><path d="M13 3.500 5.500 13.500H12L11 20.500 18.500 10.500H12z"/></symbol>
   <symbol id="i-clean" viewBox="0 0 24 24"><path d="M11 4c.700 4.300 2.700 6.300 7 7-4.300.700-6.300 2.700-7 7-.700-4.300-2.700-6.300-7-7 4.300-.700 6.300-2.700 7-7zM18.500 15.500c.300 1.700 1 2.400 2.500 2.700-1.500.300-2.200 1-2.500 2.700-.300-1.700-1-2.400-2.500-2.700 1.500-.300 2.200-1 2.500-2.700z"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 19.500S4 15 4 9.500A4.200 4.200 0 0 1 12 7.600a4.200 4.200 0 0 1 8 1.900c0 5.500-8 10-8 10z"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M7 3.500h7l4.500 4.500v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500zM14 3.500V8h4.500M9 13h6m-6 3.500h4"/></symbol>
+  <symbol id="i-join" viewBox="0 0 24 24"><path d="M4.500 4H10v8.500H4.500zM14 4h5.500v8.500H14zM12 15v6m-3-3h6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M13.500 4.500H6.500A1.500 1.500 0 0 0 5 6v12a1.500 1.500 0 0 0 1.500 1.500h7M10.500 12H20m0 0-3.500-3.500M20 12l-3.500 3.500"/></symbol>
+  <symbol id="i-frames" viewBox="0 0 24 24"><path d="M8 7.500h11A1.500 1.500 0 0 1 20.500 9v9a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 18V9A1.500 1.500 0 0 1 8 7.500zM6.500 16l4-3.500 3.500 3 2-1.500 4.500 3M3.500 14.500V6A1.500 1.500 0 0 1 5 4.500h11.500M16.500 11h.010"/></symbol>
+  <symbol id="i-smaller" viewBox="0 0 24 24"><path d="M4 9.500h5.500V4M20 9.500h-5.500V4M4 14.500h5.500V20M20 14.500h-5.500V20"/></symbol>
 </svg>
 
 <aside class="glass">
@@ -58,6 +63,7 @@
     <div id="toast" role="status" hidden></div>
     <div class="picked"><b id="picked"></b><span id="hint"></span></div>
     <div id="places" class="places"></div>
+    <button id="to-pdf" class="place" title="PDF tools for these files" aria-label="PDF tools for these files" hidden><svg><use href="#i-pdf"/></svg><span>PDF tools</span></button>
     <button id="delete" class="delete" title="Delete selected files" aria-label="Delete selected files"><svg><use href="#i-trash"/></svg><span>Delete</span></button>
   </footer>
 </section>
@@ -82,6 +88,7 @@
   <form method="dialog"><button class="quiet" value="" autofocus>Cancel</button><button id="confirm-yes" class="quiet" value="yes"></button></form>
 </dialog>
 <script src="demo.js"></script>
+<script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -92,6 +92,17 @@ func (l *Library) Files() ([]File, error) {
 	return files, nil
 }
 
+// Describe says about any file what Files says about the ones in Downloads.
+func Describe(path string) (File, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return File{}, err
+	}
+	file := File{Name: filepath.Base(path), Folder: info.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
+	file.Format, file.Kind = classify(file.Name, file.Folder)
+	return file, nil
+}
+
 func skip(name string, names map[string]bool) bool {
 	lower := strings.ToLower(name)
 	if strings.HasPrefix(name, ".") || lower == "desktop.ini" || lower == "thumbs.db" || unfinished[filepath.Ext(lower)] {
@@ -155,7 +166,7 @@ func (l *Library) Move(names []string, folder string) (Result, error) {
 	for _, name := range names {
 		m, err := l.moveOne(name, folder)
 		if err != nil {
-			result.Problems = append(result.Problems, Problem{name, reason(err)})
+			result.Problems = append(result.Problems, Problem{name, Reason(err)})
 			continue
 		}
 		done = append(done, m)
@@ -251,6 +262,37 @@ func relocateThrough(temp, from, to string) error {
 	return nil
 }
 
+// Add puts a finished file or folder into Downloads under a free name and returns that name.
+func (l *Library) Add(from, name string) (string, error) {
+	info, err := os.Stat(from)
+	if err != nil {
+		return "", err
+	}
+	for n := 1; n < 10000; n++ {
+		target := numbered(l.Downloads, name, info.IsDir(), n)
+		if exists(target) {
+			continue
+		}
+		err := rename(from, target)
+		if errors.Is(err, otherDrive) {
+			err = copyThrough(hiddenName(target), from, target)
+		}
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		return filepath.Base(target), err
+	}
+	return "", errors.New("Too many files there share this name.")
+}
+
+func copyThrough(temp, from, to string) error {
+	defer os.RemoveAll(temp)
+	if err := copying(from, temp); err != nil {
+		return err
+	}
+	return renameWithoutReplacing(temp, to)
+}
+
 const newFileInDownloads = "It stayed where it is, because Downloads has a new file with this name."
 
 func (l *Library) Undo(id int64) Result {
@@ -267,7 +309,7 @@ func (l *Library) Undo(id int64) Result {
 			}
 		}
 		if err != nil {
-			why := reason(err)
+			why := Reason(err)
 			if errors.Is(err, fs.ErrExist) {
 				why = newFileInDownloads
 			}
@@ -294,7 +336,7 @@ func (l *Library) Delete(names []string) Result {
 			err = trash(path)
 		}
 		if err != nil {
-			result.Problems = append(result.Problems, Problem{name, reason(err)})
+			result.Problems = append(result.Problems, Problem{name, Reason(err)})
 			continue
 		}
 		result.Deleted++
@@ -330,7 +372,8 @@ func exists(path string) bool {
 	return err == nil
 }
 
-func reason(err error) string {
+// Reason says in plain words why a file could not be used.
+func Reason(err error) string {
 	var linkErr *os.LinkError
 	var pathErr *fs.PathError
 	switch {
