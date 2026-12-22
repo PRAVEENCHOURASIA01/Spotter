@@ -37,10 +37,12 @@ h3 { font-size: 19px; font-weight: 650; }
 .systems li { padding: 4px 0 4px 4px; }
 footer { padding-top: 90px; padding-bottom: 44px; color: var(--soft); font-size: 15px; }
 .systems p, dialog p { color: var(--soft); font-size: 15px; margin: 12px 0 0; }
-.systems ol + p + h3 { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
 .command { margin: 10px 0 6px; padding: 14px; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); display: grid; gap: 12px; justify-items: start; }
 .command code { font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
-.copy { width: auto; margin: 0; border: 0; border-radius: 18px; padding: 7px 18px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 620; cursor: pointer; }
+.action { display: inline-block; text-decoration: none; width: auto; margin: 0; border: 0; border-radius: 18px; padding: 7px 18px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 620; cursor: pointer; }
+li > .action { display: table; margin: 12px 0 8px; }
+details { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 620; }
 .alert { max-width: 260px; margin: 12px 0 8px; padding: 16px; border-radius: 16px; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 8px 24px #10201a24; font-size: 14px; display: grid; gap: 8px; text-align: center; }
 .alert b { padding-bottom: 6px; }
 .alert span { border-radius: 14px; padding: 4px; background: var(--well); }
