@@ -23,7 +23,7 @@
       <a class="button" id="mac" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Mac.zip">Download for Mac</a>
       <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
     </div>
-    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">Read this before you open it</a></p>
+    <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">Read this before you open it</a>, or <a href="#mac-steps">install on a Mac without the warning</a></p>
     <picture>
       <source srcset="app-dark.webp" media="(prefers-color-scheme: dark)">
       <img class="window" src="app-light.webp" width="2240" height="1440" alt="The Tidy Downloads window: folders for each file format, and two wallpapers selected to be copied to Pictures">
@@ -51,10 +51,20 @@
 
   <section id="open">
     <h2>Opening it the first time</h2>
-    <p>Your computer will show a warning. Apple and Microsoft charge developers for the checks that remove it, and this app is free. You only need to do this once. If you'd rather check first, all the <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">source code is public</a>.</p>
+    <p>Your computer will show a warning when you open the downloaded file. Apple and Microsoft charge developers for the checks that remove it, and this app is free. You only need to do this once. If you'd rather check first, all the <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">source code is public</a>.</p>
     <div class="systems">
       <div id="mac-steps">
-        <h3>On a Mac</h3>
+        <h3>On a Mac: the quick way</h3>
+        <p>One line installs the app and opens it, without the security warning.</p>
+        <ol>
+          <li>Press <b>Command</b> and <b>Space</b>, type <b>Terminal</b>, then press <b>Return</b>.</li>
+          <li>Copy this line, paste it into Terminal, then press <b>Return</b>.
+            <div class="command"><code>curl -fsSL https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Mac.zip -o /tmp/tidy.zip &amp;&amp; ditto -x -k /tmp/tidy.zip /Applications &amp;&amp; open "/Applications/Tidy Downloads.app"</code><button type="button" class="copy" aria-live="polite">Copy</button></div>
+          </li>
+          <li>When the app opens, allow access to your Downloads folder.</li>
+        </ol>
+        <p>It downloads the app from GitHub, puts it in Applications and opens it. If Terminal says “Paste Blocked”, that's because scammers also ask people to paste commands. Click <b>Paste Anyway</b> only if you trust this site, or use the steps below.</p>
+        <h3>On a Mac: with the downloaded file</h3>
         <ol>
           <li>Open the downloaded zip and drag <b>Tidy Downloads</b> into Applications.</li>
           <li>Open the app. Your Mac shows this warning. Click <b>Done</b>. Don't click Move to Trash, because that deletes the app.
@@ -78,7 +88,7 @@
 </main>
 <dialog id="next" aria-labelledby="next-title">
   <h2 id="next-title">Your download has started</h2>
-  <p>Your computer will show a warning the first time you open it. Follow these steps once:</p>
+  <p>The first time you open the downloaded file, your computer will show a warning. Here's what to do:</p>
   <div id="next-steps"></div>
   <button class="button main" autofocus>Got it</button>
 </dialog>
@@ -99,7 +109,19 @@ for (const id of ["mac", "windows"]) {
     next.scrollTop = 0;
   };
 }
-next.querySelector("button").onclick = () => next.close();
+next.lastElementChild.onclick = () => next.close();
+document.addEventListener("click", async event => {
+  if (!event.target.matches(".copy")) return;
+  const code = event.target.previousElementSibling;
+  getSelection().selectAllChildren(code);
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    event.target.textContent = "Copied";
+  } catch {
+    event.target.textContent = "Press Command and C";
+  }
+  setTimeout(() => event.target.textContent = "Copy", 2500);
+});
 </script>
 </body>
 </html>
