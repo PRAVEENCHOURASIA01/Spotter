@@ -12,18 +12,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The Linux version runs on this version of Ubuntu and everything newer.
+        os: [macos-latest, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
+      GOFLAGS: -tags=webkit2_41
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Get what the Linux version is built with
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy libgtk-3-dev libwebkit2gtk-4.1-dev
       - run: go vet ./... && go test ./...
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
       - name: Build for Mac
@@ -41,6 +46,14 @@ jobs:
           wails build -clean -platform windows/amd64
           mkdir out
           cp "build/bin/Spotter.exe" out/Spotter-Windows.exe
+      - name: Build for Linux
+        if: runner.os == 'Linux'
+        run: |
+          wails build -clean -platform linux/amd64 -tags webkit2_41
+          mkdir out
+          cp build/linux/spotter.png build/bin/
+          mv build/bin/Spotter build/bin/spotter
+          tar -czf out/Spotter-Linux.tar.gz -C build/bin spotter spotter.png
       - name: Pack for the Microsoft Store
         if: runner.os == 'Windows'
         shell: pwsh
@@ -67,7 +80,7 @@ jobs:
           Stop-Process -Id $app.Id
       - name: Install and use the Store version
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell
         run: ./build/windows/store/test.ps1
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
@@ -81,9 +94,29 @@ jobs:
           name: ${{ runner.os }}
           path: out/
           if-no-files-found: error
+  linux:
+    name: install on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Linux
+          path: out
+      - run: build/linux/test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-${{ matrix.os }}
+          path: linux.png
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

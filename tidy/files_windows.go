@@ -43,7 +43,7 @@ func lastTouched(info fs.FileInfo) time.Time {
 	return latest
 }
 
-func created(info fs.FileInfo) time.Time {
+func created(_ string, info fs.FileInfo) time.Time {
 	if data, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
 		return time.Unix(0, data.CreationTime.Nanoseconds())
 	}

@@ -1,6 +1,6 @@
 # Spotter
 
-A free app for Mac and Windows that finds any file by name, shows what is new, sorts your Downloads into folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
+A free app for Mac, Windows and Linux that finds any file by name, shows what is new, sorts your Downloads into folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
 
 It used to be called Tidy Downloads. The addresses of this page and the website keep the old name, so installed copies can still find new versions.
 
@@ -12,9 +12,17 @@ On a Mac, paste this into Terminal. Run it again to update.
 curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
 ```
 
+On Linux, paste this into a terminal. Run it again to update. Without `wget`, use the line above, which does the same.
+
+```bash
+wget -qO- https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
+```
+
+It needs a 64-bit Intel or AMD computer with Ubuntu 22.04, Debian 12, or another system from 2022 or later.
+
 ## Finding files
 
-- The search looks at the names of files and folders in Downloads, Pictures, Documents, Desktop, Movies (Videos on Windows), Music and every folder you add. It doesn't look inside files.
+- The search looks at the names of files and folders in Downloads, Pictures, Documents, Desktop, Movies (Videos on Windows and Linux), Music and every folder you add. It doesn't look inside files.
 - Capitals and accents don't matter: `resume` finds `Résumé.docx`. With several words, a file is found if the words are in its name or in the names of its folders, and at least one is in its own name.
 - The first page shows the files that arrived or changed last, from all those folders. A subfolder can show at most 8 there, so a big unzipped folder doesn't hide the rest.
 - On a Mac, Documents and Desktop are searched only after you say so. Until then the app says that they are not included.
@@ -45,7 +53,11 @@ Choose a folder for a type of file once, and new downloads of that type move the
 - Every move is listed, and Undo works after you close the app too. A file you bring back is not moved again.
 - To keep working when the window is closed, the app starts a small background copy of itself when you log in. It exists only while you have chosen a folder, and you can switch it off on the same page.
 
-To remove the app on Windows, switch that off first, then delete the file. On a Mac, move the app to the Trash. The background copy notices and removes itself.
+To remove the app on Windows, switch that off first, then delete the file. On a Mac, move the app to the Trash. On Linux, run the line below. The background copy notices and removes itself.
+
+```bash
+rm ~/.local/bin/spotter ~/.local/share/applications/spotter.desktop ~/.local/share/icons/hicolor/512x512/apps/spotter.png
+```
 
 ## PDF tools
 
@@ -66,6 +78,8 @@ You need Go 1.27 and [Wails 2](https://wails.io).
 ```bash
 wails build
 ```
+
+On Linux you also need the GTK 3 and WebKitGTK 4.1 development packages, and `wails build -tags webkit2_41`.
 
 Run the tests with `go test ./...`. To try the app on sample files, set `TIDY_TEST_HOME` to a folder that contains its own `Downloads`, `Pictures` and `Documents`.
 

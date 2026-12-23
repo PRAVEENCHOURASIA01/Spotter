@@ -302,6 +302,8 @@ footer { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: 16px; 
 @media (max-width: 1320px) { #to-pdf { width: 36px; padding: 0; justify-content: center; } #to-pdf span { display: none; } footer:has(#to-pdf:not([hidden])) { gap: 8px; padding-left: 16px; } footer:has(#to-pdf:not([hidden])) .picked { min-width: 100px; } }
 @media (max-width: 900px) { footer { gap: 10px; padding-left: 16px; } .picked { min-width: 84px; } .place { padding: 0 10px 0 7px; } footer:has(#to-pdf:not([hidden])) .picked { min-width: 76px; } footer:has(#to-pdf:not([hidden])) .places { gap: 5px; } footer:has(#to-pdf:not([hidden])) .places .place { padding: 0 8px 0 5px; gap: 5px; } .search { width: 36px; padding: 0 10px; } .search:focus-within { width: 140px; } .search.wide { width: 190px; } .sort select { width: 36px; padding: 0 0 0 36px; } .sort svg { left: 10px; } }
 @media (max-width: 780px) { main { padding-bottom: 154px; } }
+/* On Linux the window is drawn without the graphics card, which leaves out the blur. */
+.linux .glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } .darwin { background: var(--side); } }
 
 dialog { width: min(1000px, 92vw); height: min(780px, 90vh); max-width: none; max-height: none; border: 0; border-radius: 24px; padding: 0; background: var(--raised); color: inherit; box-shadow: 0 24px 80px #0007; overflow: hidden; }

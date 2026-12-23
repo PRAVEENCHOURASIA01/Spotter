@@ -119,7 +119,7 @@ func read(folder string) ([]File, error) {
 		if err != nil {
 			continue
 		}
-		file := describe(info)
+		file := describe(filepath.Join(folder, e.Name()), info)
 		if file.Folder {
 			// Adding up a big folder is slow, so the window asks for FolderSize afterwards.
 			file.Size = -1
@@ -129,13 +129,13 @@ func read(folder string) ([]File, error) {
 	return files, nil
 }
 
-func describe(info fs.FileInfo) File {
+func describe(path string, info fs.FileInfo) File {
 	file := File{Name: info.Name(), Folder: info.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli(), Cloud: onlyInCloud(info)}
 	file.Format, file.Kind = classify(file.Name, file.Folder)
 	file.Whole = file.Folder && whole[strings.ToLower(filepath.Ext(file.Name))]
 	file.Time = file.Modified
 	// A clock that was once wrong can leave dates in the future. Those would stay on top for ever.
-	if made := created(info).UnixMilli(); made > file.Time || file.Time > time.Now().Add(24*time.Hour).UnixMilli() {
+	if made := created(path, info).UnixMilli(); made > file.Time || file.Time > time.Now().Add(24*time.Hour).UnixMilli() {
 		file.Time = made
 	}
 	return file
@@ -147,7 +147,7 @@ func Describe(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	file := describe(info)
+	file := describe(path, info)
 	file.Name = filepath.Base(path)
 	return file, nil
 }

@@ -760,6 +760,7 @@ async function load() {
   if (before === edits) auto = automatic;
   view.files.forEach(file => { if (file.folder) file.size = known.get(file.id)?.size ?? -1; });
   document.body.classList.toggle("darwin", view.system === "darwin");
+  document.body.classList.toggle("linux", view.system === "linux");
   $("reveal").textContent = `Show in ${view.fileManager || "folder"}`;
   $("promise").textContent = `Files you delete go to the ${view.trash}, so you can get them back.`;
   if (open !== "duplicates") twins = null;

@@ -17,7 +17,7 @@ const named = file => ({ ...file, id: file.at === "/Downloads" ? file.name : `${
 const opened = Date.now();
 const inside = at => pretend.filter(file => file.at === at);
 const rest = ms => new Promise(done => setTimeout(done, ms));
-const windows = /Windows/.test(navigator.userAgent);
+const windows = /Windows/.test(navigator.userAgent), linux = /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 let pretend = [];
 let own = [];
 let sent = [];
@@ -61,7 +61,7 @@ window.go = { main: { App: {
   Load: async () => {
     previewURL = file => `preview/${encodeURIComponent(pretend.find(one => one.id === file.id)?.art || file.name)}?v=${file.modified}`;
     return {
-      system: windows ? "windows" : "darwin", fileManager: windows ? "File Explorer" : "Finder", trash: windows ? "Recycle Bin" : "Trash",
+      system: windows ? "windows" : linux ? "linux" : "darwin", fileManager: windows ? "File Explorer" : linux ? "folder" : "Finder", trash: windows ? "Recycle Bin" : "Trash",
       files: inside("/Downloads").map(file => ({ ...file })).sort((a, b) => b.modified - a.modified),
       photos: ["jpeg", "png"],
       places: main.slice(1),

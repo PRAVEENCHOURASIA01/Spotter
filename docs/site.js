@@ -1,16 +1,16 @@
-const system = /Windows/.test(navigator.userAgent) ? "windows" : "mac";
+const system = /Windows/.test(navigator.userAgent) ? "windows" : /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? "linux" : "mac";
 for (const id of [system, system + "-steps"]) {
   const node = document.getElementById(id);
   node.parentElement.prepend(node);
 }
 document.getElementById(system).classList.add("main");
 const next = document.getElementById("next");
-const titles = { mac: "Install it on your Mac", windows: "Your download has started" };
+const titles = { mac: "Install it on your Mac", windows: "Your download has started", linux: "Install it on Linux" };
 for (const id in titles) {
   document.getElementById(id).onclick = event => {
-    if (id === "mac") event.preventDefault();
+    if (id !== "windows") event.preventDefault();
     const steps = document.getElementById(id + "-steps").cloneNode(true);
-    if (id === "mac") steps.querySelector(".copy").textContent = "Copy";
+    steps.querySelectorAll(".copy").forEach(button => button.textContent = "Copy");
     document.getElementById("next-title").textContent = titles[id];
     document.getElementById("next-steps").replaceChildren(...steps.children);
     next.showModal();
@@ -26,7 +26,7 @@ document.addEventListener("click", async event => {
     await navigator.clipboard.writeText(code.textContent);
     event.target.textContent = "Copied";
   } catch {
-    event.target.textContent = "Press Command and C";
+    event.target.textContent = system === "mac" ? "Press Command and C" : "Press Ctrl and C";
   }
   setTimeout(() => event.target.textContent = "Copy", 2500);
 });
@@ -42,7 +42,7 @@ if (upi) {
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const frame = document.getElementById("window");
 const demo = document.getElementById("demo");
-frame.classList.toggle("on-windows", system === "windows");
+frame.classList.toggle("on-windows", system !== "mac");
 document.getElementById("again").onclick = () => demo.contentWindow.location.reload();
 
 // The app needs a wide window, so on small screens it is drawn full size and scaled down.

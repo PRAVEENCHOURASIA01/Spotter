@@ -24,6 +24,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -358,8 +359,12 @@ func newApp() (*App, error) {
 			places[i].Path = filepath.Join(home, places[i].Name)
 		}
 	}
-	// The app used to be called Tidy Downloads. Its settings stay in that folder, so an update keeps them.
-	settings = filepath.Join(settings, "Tidy Downloads")
+	// On a Mac and Windows the app used to be called Tidy Downloads. Its settings stay in that folder, so an update keeps them.
+	if goruntime.GOOS == "linux" {
+		settings = filepath.Join(settings, "spotter")
+	} else {
+		settings = filepath.Join(settings, "Tidy Downloads")
+	}
 	folders := &tidy.Folders{Downloads: downloads, Usual: places, File: filepath.Join(settings, "folders.json")}
 	library := &tidy.Library{Downloads: downloads, Folders: folders}
 	auto := &tidy.Auto{Library: library, Folder: settings, Every: 10 * time.Second}
@@ -372,6 +377,9 @@ func (a *App) start(ctx context.Context) {
 	go a.auto.Work(context.Background())
 	a.syncHelper()
 }
+
+// linuxOptions is set in window_linux.go.
+var linuxOptions *linux.Options
 
 func main() {
 	mime.AddExtensionType(".js", "text/javascript")
@@ -399,6 +407,7 @@ func main() {
 		Bind:             []any{app},
 		BackgroundColour: &options.RGBA{},
 		Mac:              &mac.Options{TitleBar: mac.TitleBarHiddenInset(), WebviewIsTransparent: true, WindowIsTranslucent: true},
+		Linux:            linuxOptions,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               "spotter",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { runtime.WindowUnminimise(app.ctx); runtime.Show(app.ctx) },

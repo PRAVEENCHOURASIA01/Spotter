@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spotter: find any file and keep Downloads tidy, free</title>
-<meta name="description" content="A free app for Mac and Windows that finds your files by name, shows what is new, sorts your Downloads by type, clears out duplicates, and does everyday PDF jobs without uploading anything.">
+<meta name="description" content="A free app for Mac, Windows and Linux that finds your files by name, shows what is new, sorts your Downloads by type, clears out duplicates, and does everyday PDF jobs without uploading anything.">
 <meta property="og:title" content="Spotter">
-<meta property="og:description" content="Find any file and keep your Downloads tidy. Free for Mac and Windows.">
+<meta property="og:description" content="Find any file and keep your Downloads tidy. Free for Mac, Windows and Linux.">
 <meta property="og:image" content="https://praveenchourasia01.github.io/tidy-downloads/app-light.webp">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
@@ -25,8 +25,9 @@
       <div class="buttons">
         <a class="button" id="mac" href="#mac-steps">Get it for Mac</a>
         <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Spotter-Windows.exe">Download for Windows</a>
+        <a class="button" id="linux" href="#linux-steps">Get it for Linux</a>
       </div>
-      <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">See how to install it</a></p>
+      <p class="small">Free, with no account. Needs macOS 13, Windows 10 or Ubuntu 22.04, or newer. <a href="#open">See how to install it</a></p>
     </div>
     <div id="scene" class="scene" aria-hidden="true"></div>
   </section>
@@ -159,6 +160,20 @@
           <li>Click <b>Run anyway</b>.</li>
         </ol>
         <p>If you see “Smart App Control blocked an app”, that PC only opens apps Microsoft already knows. Spotter can't open on it yet.</p>
+      </div>
+      <div id="linux-steps">
+        <h3>On Linux</h3>
+        <ol>
+          <li>Copy this line.
+            <div class="command"><code>wget -qO- https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash</code><button type="button" class="copy" aria-live="polite">Copy</button></div>
+          </li>
+          <li>Open a terminal, paste the line with <b>Ctrl</b>, <b>Shift</b> and <b>V</b>, then press <b>Enter</b>.</li>
+          <li>The app installs and opens. If it needs a part your system doesn't have, it shows the command and may ask for your password.</li>
+        </ol>
+        <p>After that, open it from your apps menu. It is installed only for you, by <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/blob/main/docs/install.sh">this short script</a>.</p>
+        <p>No wget on your system? Use curl:</p>
+        <div class="command"><code>curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash</code><button type="button" class="copy" aria-live="polite">Copy</button></div>
+        <p>It is made for 64-bit Intel and AMD computers with Ubuntu 22.04, Debian 12, or another system from 2022 or later.</p>
       </div>
     </div>
   </section>

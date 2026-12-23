@@ -15,7 +15,10 @@ type fontFolders map[string]string
 func fonts() fontFolders {
 	home, _ := os.UserHomeDir()
 	folders := []string{"/System/Library/Fonts", "/Library/Fonts", filepath.Join(home, "Library", "Fonts")}
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "linux":
+		folders = []string{"/usr/share/fonts", "/usr/local/share/fonts", filepath.Join(home, ".local", "share", "fonts")}
+	case "windows":
 		folders = []string{filepath.Join(os.Getenv("WINDIR"), "Fonts"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "Windows", "Fonts")}
 	}
 	found := fontFolders{}

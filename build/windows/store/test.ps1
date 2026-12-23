@@ -13,8 +13,8 @@ function Wait-For($what, [scriptblock]$done, $seconds = 60) {
 # The Store signs the real package. Here a certificate that only this computer trusts takes its place.
 $publisher = ([xml](Get-Content "$folder/AppxManifest.xml" -Raw)).Package.Identity.Publisher
 $certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature -FriendlyName test -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-Export-Certificate $certificate -FilePath "$temp/test.cer" | Out-Null
-Import-Certificate "$temp/test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Export-Certificate -Cert $certificate -FilePath "$temp/test.cer" | Out-Null
+Import-Certificate -FilePath "$temp/test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 function Install-Signed($package) {
   & "$env:TOOLS/signtool.exe" sign /fd SHA256 /sha1 $certificate.Thumbprint $package
   if ($LASTEXITCODE) { throw 'signing failed' }
