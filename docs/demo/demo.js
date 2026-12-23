@@ -53,7 +53,7 @@ function put(gone, to) {
   });
 }
 pretend = fresh();
-const main = ["Downloads", "Pictures", "Documents", "Desktop", windows ? "Videos" : "Movies", "Music"].map(name => ({ name, path: `/${name}`, added: false, ask: false }));
+const main = ["Downloads", "Pictures", "Documents", "Desktop", windows || linux ? "Videos" : "Movies", "Music"].map(name => ({ name, path: `/${name}`, added: false, ask: false }));
 const whereIs = file => file.at.slice(1).replaceAll("/", " › ");
 const result = values => ({ id: 0, moved: 0, already: 0, deleted: 0, problems: [], ...values });
 
