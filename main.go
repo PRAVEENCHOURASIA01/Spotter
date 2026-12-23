@@ -363,6 +363,7 @@ func newApp() (*App, error) {
 
 func (a *App) start(ctx context.Context) {
 	a.ctx = ctx
+	hideFullScreenBar()
 	go a.auto.Work(context.Background())
 	a.syncHelper()
 }
