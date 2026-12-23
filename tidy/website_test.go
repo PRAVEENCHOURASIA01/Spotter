@@ -16,7 +16,7 @@ func TestWebsiteDemoIsTheRealApp(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(data), "\r\n", "\n")
 	}
-	for _, name := range []string{"app.js", "pdf.js", "style.css", "support/50.svg", "support/100.svg", "support/500.svg", "support/any.svg"} {
+	for _, name := range []string{"app.js", "find.js", "pdf.js", "style.css", "support/50.svg", "support/100.svg", "support/500.svg", "support/any.svg"} {
 		if read("frontend", name) != read("docs", "demo", name) {
 			t.Errorf("docs/demo/%s is out of date, run: cp frontend/%s docs/demo/", name, name)
 		}

@@ -1,8 +1,10 @@
 package tidy
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -40,10 +42,34 @@ func Places() (downloads string, places []Place, err error) {
 		{"Videos", windows.FOLDERID_Videos}, {"Music", windows.FOLDERID_Music},
 	} {
 		if path, err := windows.KnownFolderPath(known.id, 0); err == nil {
-			places = append(places, Place{known.name, path})
+			places = append(places, Place{Name: known.name, Path: path})
 		}
 	}
 	return downloads, places, nil
+}
+
+var askFirst = map[string]bool{}
+
+var systemFolders = []string{os.Getenv("SystemRoot"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramData")}
+
+func Open(path string) error {
+	file, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	folder, err := windows.UTF16PtrFromString(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	const noAppForIt = syscall.Errno(31)
+	err = windows.ShellExecute(0, nil, file, nil, folder, windows.SW_SHOWNORMAL)
+	switch {
+	case errors.Is(err, noAppForIt) || errors.Is(err, windows.ERROR_NO_ASSOCIATION):
+		return errors.New("No app on this computer can open it.")
+	case errors.Is(err, windows.ERROR_CANCELLED):
+		return nil
+	}
+	return err
 }
 
 func Reveal(path string) error {

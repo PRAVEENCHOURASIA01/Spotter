@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,17 +17,30 @@ import (
 )
 
 type File struct {
+	// ID is what the window calls a file: only the name for one directly in Downloads, and the whole path for any other.
+	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Format   string `json:"format"`
 	Kind     string `json:"kind"`
 	Folder   bool   `json:"folder"`
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"`
+	// Time is when the file was made here or last changed. A download can keep the much older date it had on the internet.
+	Time int64 `json:"time"`
+	// Whole is a folder that is really one thing, such as a Mac app.
+	Whole bool `json:"whole"`
+	// Cloud means that only the name is on this computer. Opening the file would download it.
+	Cloud bool   `json:"cloud"`
+	Where string `json:"where"`
 }
 
 type Place struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
+	// Added by the user, so it can be taken off the sidebar.
+	Added bool `json:"added"`
+	// Ask means that macOS will ask the user before the app can look inside.
+	Ask bool `json:"ask"`
 }
 
 type Problem struct {
@@ -41,11 +55,14 @@ type Result struct {
 	Deleted  int       `json:"deleted"`
 	Freed    int64     `json:"freed"`
 	Problems []Problem `json:"problems"`
-	Back     []string  `json:"-"`
+	Renamed  string    `json:"renamed"`
+	// Back has the names of files that are in Downloads because the user put them there.
+	Back []string `json:"-"`
 }
 
 type Library struct {
 	Downloads string
+	Folders   *Folders
 
 	moves    map[int64][]move
 	scanning sync.Mutex
@@ -53,7 +70,7 @@ type Library struct {
 }
 
 type move struct {
-	name    string
+	from    string
 	to      string
 	already bool
 }
@@ -63,7 +80,29 @@ var unfinished = map[string]bool{
 }
 
 func (l *Library) Files() ([]File, error) {
-	entries, err := os.ReadDir(l.Downloads)
+	files, err := read(l.Downloads)
+	for i := range files {
+		files[i].ID = files[i].Name
+	}
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Modified > files[j].Modified })
+	return files, err
+}
+
+// Inside lists the files in any folder the user can look into.
+func (l *Library) Inside(folder string) ([]File, error) {
+	files, err := read(folder)
+	shown := []File{}
+	for _, f := range files {
+		if !precious(f.Name) {
+			f.ID = filepath.Join(folder, f.Name)
+			shown = append(shown, f)
+		}
+	}
+	return shown, err
+}
+
+func read(folder string) ([]File, error) {
+	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, err
 	}
@@ -80,16 +119,26 @@ func (l *Library) Files() ([]File, error) {
 		if err != nil {
 			continue
 		}
-		file := File{Name: e.Name(), Folder: e.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
-		file.Format, file.Kind = classify(file.Name, file.Folder)
+		file := describe(info)
 		if file.Folder {
 			// Adding up a big folder is slow, so the window asks for FolderSize afterwards.
 			file.Size = -1
 		}
 		files = append(files, file)
 	}
-	sort.SliceStable(files, func(i, j int) bool { return files[i].Modified > files[j].Modified })
 	return files, nil
+}
+
+func describe(info fs.FileInfo) File {
+	file := File{Name: info.Name(), Folder: info.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli(), Cloud: onlyInCloud(info)}
+	file.Format, file.Kind = classify(file.Name, file.Folder)
+	file.Whole = file.Folder && whole[strings.ToLower(filepath.Ext(file.Name))]
+	file.Time = file.Modified
+	// A clock that was once wrong can leave dates in the future. Those would stay on top for ever.
+	if made := created(info).UnixMilli(); made > file.Time || file.Time > time.Now().Add(24*time.Hour).UnixMilli() {
+		file.Time = made
+	}
+	return file
 }
 
 // Describe says about any file what Files says about the ones in Downloads.
@@ -98,8 +147,8 @@ func Describe(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	file := File{Name: filepath.Base(path), Folder: info.IsDir(), Size: info.Size(), Modified: info.ModTime().UnixMilli()}
-	file.Format, file.Kind = classify(file.Name, file.Folder)
+	file := describe(info)
+	file.Name = filepath.Base(path)
 	return file, nil
 }
 
@@ -134,8 +183,12 @@ func (l *Library) FolderSize(name string) int64 {
 	return total
 }
 
-// Path only accepts names directly inside Downloads, so nothing outside it can be moved or deleted.
+// Path turns what the window calls a file into its path. It accepts names directly inside Downloads and paths inside the folders
+// the user can look into, so nothing else can be moved or deleted.
 func (l *Library) Path(name string) (string, error) {
+	if filepath.IsAbs(name) {
+		return l.Folders.path(name)
+	}
 	if name == "" || name == "." || name == ".." || name != filepath.Base(name) || strings.ContainsAny(name, `/\`) {
 		return "", fs.ErrNotExist
 	}
@@ -159,28 +212,37 @@ func (l *Library) Move(names []string, folder string) (Result, error) {
 	if !target.IsDir() {
 		return result, errors.New("That is not a folder.")
 	}
-	if downloads, err := os.Stat(l.Downloads); err == nil && os.SameFile(target, downloads) {
+	downloads, err := os.Stat(l.Downloads)
+	intoDownloads := err == nil && os.SameFile(target, downloads)
+	if intoDownloads && !slices.ContainsFunc(names, filepath.IsAbs) {
 		return result, errors.New("These files are already in Downloads. Choose a different folder.")
 	}
 	done := []move{}
 	for _, name := range names {
 		m, err := l.moveOne(name, folder)
 		if err != nil {
-			result.Problems = append(result.Problems, Problem{name, Reason(err)})
+			result.Problems = append(result.Problems, Problem{filepath.Base(name), Reason(err)})
 			continue
 		}
 		done = append(done, m)
+		if intoDownloads {
+			result.Back = append(result.Back, filepath.Base(m.to))
+		}
 		if m.already {
 			result.Already++
 		} else {
 			result.Moved++
 		}
 	}
+	l.remember(result.ID, done)
+	return result, nil
+}
+
+func (l *Library) remember(id int64, done []move) {
 	if l.moves == nil {
 		l.moves = map[int64][]move{}
 	}
-	l.moves[result.ID] = done
-	return result, nil
+	l.moves[id] = done
 }
 
 func (l *Library) moveOne(name, folder string) (move, error) {
@@ -195,11 +257,15 @@ func (l *Library) moveOne(name, folder string) (move, error) {
 	if info.IsDir() && inside(folder, info) {
 		return move{}, errors.New("A folder can't be moved into itself.")
 	}
+	if sameFile(filepath.Dir(from), folder) {
+		return move{}, errors.New("It is already in this folder.")
+	}
+	name = filepath.Base(from)
 	for n := 1; n < 10000; n++ {
 		target := numbered(folder, name, info.IsDir(), n)
 		if there, err := os.Lstat(target); err == nil {
 			if sameContent(from, info, target, there) {
-				return move{name, target, true}, trash(from)
+				return move{from, target, true}, trash(from)
 			}
 			continue
 		}
@@ -207,7 +273,7 @@ func (l *Library) moveOne(name, folder string) (move, error) {
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
-		return move{name, target, false}, err
+		return move{from, target, false}, err
 	}
 	return move{}, errors.New("Too many files there share this name.")
 }
@@ -293,32 +359,37 @@ func copyThrough(temp, from, to string) error {
 	return renameWithoutReplacing(temp, to)
 }
 
-const newFileInDownloads = "It stayed where it is, because Downloads has a new file with this name."
+func newFileIn(folder string) string {
+	return "It stayed where it is, because " + filepath.Base(folder) + " has a new file with this name."
+}
 
 func (l *Library) Undo(id int64) Result {
 	result := Result{ID: id, Problems: []Problem{}}
 	left := []move{}
 	for _, m := range l.moves[id] {
-		back := filepath.Join(l.Downloads, m.name)
 		err := error(fs.ErrExist)
-		if !exists(back) {
-			if m.already {
-				err = copyItem(m.to, back)
-			} else {
-				err = relocate(m.to, back)
-			}
+		switch {
+		case sameName(m.from, m.to):
+			err = os.Rename(m.to, m.from)
+		case exists(m.from):
+		case m.already:
+			err = copyItem(m.to, m.from)
+		default:
+			err = relocate(m.to, m.from)
 		}
 		if err != nil {
 			why := Reason(err)
 			if errors.Is(err, fs.ErrExist) {
-				why = newFileInDownloads
+				why = newFileIn(filepath.Dir(m.from))
 			}
-			result.Problems = append(result.Problems, Problem{m.name, why})
+			result.Problems = append(result.Problems, Problem{filepath.Base(m.from), why})
 			left = append(left, m)
 			continue
 		}
 		result.Moved++
-		result.Back = append(result.Back, m.name)
+		if filepath.Dir(m.from) == l.Downloads {
+			result.Back = append(result.Back, filepath.Base(m.from))
+		}
 	}
 	l.moves[id] = left
 	return result
@@ -336,7 +407,7 @@ func (l *Library) Delete(names []string) Result {
 			err = trash(path)
 		}
 		if err != nil {
-			result.Problems = append(result.Problems, Problem{name, Reason(err)})
+			result.Problems = append(result.Problems, Problem{filepath.Base(name), Reason(err)})
 			continue
 		}
 		result.Deleted++
@@ -365,6 +436,12 @@ func hash(path string) ([]byte, error) {
 		return nil, err
 	}
 	return sum.Sum(nil), nil
+}
+
+func sameFile(a, b string) bool {
+	one, err := os.Stat(a)
+	other, err2 := os.Stat(b)
+	return err == nil && err2 == nil && os.SameFile(one, other)
 }
 
 func exists(path string) bool {

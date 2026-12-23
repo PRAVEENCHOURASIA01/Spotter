@@ -31,11 +31,6 @@ type Progress struct {
 	Total int    `json:"total"`
 }
 
-type Chosen struct {
-	ID string `json:"id"`
-	tidy.File
-}
-
 type Made struct {
 	Name   string `json:"name"`
 	Folder bool   `json:"folder"`
@@ -46,7 +41,7 @@ type Made struct {
 
 const fromElsewhere = "elsewhere/"
 
-// find turns what the window calls a file into its path. Only Downloads and files picked in the system dialog are reachable.
+// find turns what the window calls a file into its path. Only the folders in the sidebar and files picked in the system dialog are reachable.
 func (a *App) find(id string) (string, error) {
 	number, found := strings.CutPrefix(id, fromElsewhere)
 	if !found {
@@ -61,7 +56,7 @@ func (a *App) find(id string) (string, error) {
 	return a.desk.brought[n], nil
 }
 
-func (a *App) BringFiles(photos bool) ([]Chosen, error) {
+func (a *App) BringFiles(photos bool) ([]tidy.File, error) {
 	filter := runtime.FileFilter{DisplayName: "PDFs", Pattern: "*.pdf"}
 	if photos {
 		endings := []string{"*.jpg", "*.tif"}
@@ -77,13 +72,14 @@ func (a *App) BringFiles(photos bool) ([]Chosen, error) {
 	return a.bring(paths), nil
 }
 
-func (a *App) bring(paths []string) []Chosen {
+func (a *App) bring(paths []string) []tidy.File {
 	a.desk.mu.Lock()
 	defer a.desk.mu.Unlock()
-	chosen := []Chosen{}
+	chosen := []tidy.File{}
 	for _, path := range paths {
 		if file, err := tidy.Describe(path); err == nil && !file.Folder {
-			chosen = append(chosen, Chosen{fmt.Sprint(fromElsewhere, len(a.desk.brought)), file})
+			file.ID = fmt.Sprint(fromElsewhere, len(a.desk.brought))
+			chosen = append(chosen, file)
 			a.desk.brought = append(a.desk.brought, path)
 		}
 	}
@@ -103,6 +99,9 @@ func (a *App) CountPages(id string) (int, error) {
 func (a *App) ClosePDF() { a.desk.viewer.Close() }
 
 func (a *App) servePage(w http.ResponseWriter, r *http.Request, id string) {
+	if path := r.URL.Query().Get("path"); path != "" {
+		id = path
+	}
 	path, err := a.find(id)
 	number, wrong := strconv.Atoi(r.URL.Query().Get("n"))
 	if err != nil || wrong != nil {
@@ -269,7 +268,7 @@ func nameOf(id string) string {
 	if strings.HasPrefix(id, fromElsewhere) {
 		return "The file"
 	}
-	return id
+	return filepath.Base(id)
 }
 
 func (a *App) explainPDF(err error, path string) error {

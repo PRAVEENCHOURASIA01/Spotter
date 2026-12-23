@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// The app used to be called Tidy Downloads. With the same ID as before, an update replaces the old helper instead of adding one.
 const bundle = "io.github.praveenchourasia01.tidy-downloads"
 
 // Tests use another name, so they never touch the real helper.
@@ -49,7 +50,7 @@ func agent(program string) []byte {
 func startWithComputer(program string, changed, running bool) error {
 	// macOS runs an app that was not moved out of its download place from a random hidden folder that is gone later.
 	if strings.Contains(program, "/AppTranslocation/") || strings.HasPrefix(program, "/Volumes/") {
-		return errors.New("Move Tidy Downloads to your Applications folder first. Until then it works while this window is open.")
+		return errors.New("Move Spotter to your Applications folder first. Until then it works while this window is open.")
 	}
 	path, err := agentFile()
 	if err != nil {
@@ -70,11 +71,12 @@ func startWithComputer(program string, changed, running bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, want, 0o644); err != nil {
-		return err
-	}
 	// The old one may still be finishing a move, and until it is gone launchd refuses the new one.
+	// It may also remove this file as it leaves, if the app was renamed, so every try writes it again.
 	for i := 0; ; i++ {
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			return err
+		}
 		if err = launchctl("bootstrap", domain(), path); err == nil || i == 120 {
 			return err
 		}
@@ -98,7 +100,7 @@ func service() string { return domain() + "/" + helperName }
 
 func launchctl(args ...string) error {
 	if err := exec.Command("/bin/launchctl", args...).Run(); err != nil {
-		return errors.New("Your Mac didn't allow Tidy Downloads to keep working in the background.")
+		return errors.New("Your Mac didn't allow Spotter to keep working in the background.")
 	}
 	return nil
 }

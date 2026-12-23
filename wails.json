@@ -1,10 +1,10 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "Tidy Downloads",
-  "outputfilename": "Tidy Downloads",
+  "name": "Spotter",
+  "outputfilename": "Spotter",
   "info": {
-    "productName": "Tidy Downloads",
-    "productVersion": "0.4.0",
-    "comments": "Tidy your Downloads folder in one click"
+    "productName": "Spotter",
+    "productVersion": "0.5.0",
+    "comments": "Find any file and keep your folders tidy"
   }
 }

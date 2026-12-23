@@ -9,6 +9,7 @@ require (
 	github.com/wailsapp/wails/v2 v2.17.4
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -44,5 +45,4 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 )

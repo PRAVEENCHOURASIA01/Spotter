@@ -39,6 +39,19 @@ func lastTouched(info fs.FileInfo) time.Time {
 	return latest
 }
 
+func created(info fs.FileInfo) time.Time {
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		return time.Unix(stat.Birthtimespec.Unix())
+	}
+	return info.ModTime()
+}
+
+func onlyInCloud(info fs.FileInfo) bool {
+	const dataless = 0x40000000
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Flags&dataless != 0
+}
+
 func tryLock(path string) (func(), error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

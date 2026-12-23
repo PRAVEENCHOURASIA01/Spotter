@@ -419,14 +419,14 @@ func (a *Auto) bringBack(m Moved) error {
 	}
 	back := filepath.Join(a.Library.Downloads, m.Name)
 	if exists(back) {
-		return errors.New(newFileInDownloads)
+		return errors.New(newFileIn(a.Library.Downloads))
 	}
 	if _, err := a.update(func(s *settings) error { s.Stay[m.Name] = m.File; return nil }); err != nil {
 		return errors.New(Reason(err))
 	}
 	if err := relocate(m.Path, back); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return errors.New(newFileInDownloads)
+			return errors.New(newFileIn(a.Library.Downloads))
 		}
 		return errors.New(Reason(err))
 	}

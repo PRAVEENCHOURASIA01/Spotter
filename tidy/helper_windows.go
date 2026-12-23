@@ -11,6 +11,7 @@ import (
 
 const startupKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
+// The app used to be called Tidy Downloads. With the same name as before, an update replaces the old entry instead of adding one.
 // Tests use another name, so they never touch the real entry.
 var helperName = "Tidy Downloads"
 

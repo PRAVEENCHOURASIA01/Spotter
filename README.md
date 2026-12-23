@@ -1,6 +1,8 @@
-# Tidy Downloads
+# Spotter
 
-A free app for Mac and Windows that shows your Downloads in folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
+A free app for Mac and Windows that finds any file by name, shows what is new, sorts your Downloads into folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
+
+It used to be called Tidy Downloads. The addresses of this page and the website keep the old name, so installed copies can still find new versions.
 
 **Get it:** https://praveenchourasia01.github.io/tidy-downloads/
 
@@ -10,21 +12,31 @@ On a Mac, paste this into Terminal. Run it again to update.
 curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
 ```
 
+## Finding files
+
+- The search looks at the names of files and folders in Downloads, Pictures, Documents, Desktop, Movies (Videos on Windows), Music and every folder you add. It doesn't look inside files.
+- Capitals and accents don't matter: `resume` finds `Résumé.docx`. With several words, a file is found if the words are in its name or in the names of its folders, and at least one is in its own name.
+- The first page shows the files that arrived or changed last, from all those folders. A subfolder can show at most 8 there, so a big unzipped folder doesn't hide the rest.
+- On a Mac, Documents and Desktop are searched only after you say so. Until then the app says that they are not included.
+- Hidden files, what is inside apps, and the Photos, Music and iMovie libraries are not shown, because other apps look after them.
+- Double-click opens a file in its usual app, or goes into a folder. The eye shows a preview. Right-click has the rest, and F2 renames.
+- Up to 400,000 files are searched. The list is kept in memory only, never saved or sent anywhere.
+
 ## How it behaves
 
 - Virtual folders (Images, PDFs, Documents and so on) exist only inside the app.
-- Moving a file takes it out of Downloads. Undo puts it back, until you close the app.
-- A move never replaces another file. If the name is taken, the file gets a number. If the very same file is already there, the one in Downloads goes to the Trash.
+- Moving a file takes it out of the folder it was in. Undo puts it back, until you close the app. The same goes for a new name.
+- A move never replaces another file. If the name is taken, the file gets a number. If the very same file is already there, the one you move goes to the Trash.
 - Moving to another drive makes a copy there, then puts the original in the Trash.
-- Delete moves files from Downloads to the Trash or Recycle Bin.
+- Delete moves files to the Trash or Recycle Bin.
 - Duplicates are files with the same name and exactly the same content. `photo.png` and `photo (1).png` count as the same name. Only files directly in Downloads are compared, so files used by other apps are never suggested.
 - Clean up lists extra copies, installers (`.dmg`, `.pkg`, `.msi`, and `.exe` files with "setup" or "install" in the name) that have been there for two weeks, and files over 100 MB that nobody changed for three months. Those big files are never ticked for you.
-- Folders inside Downloads can be moved and deleted whole. Hidden files and unfinished downloads are not shown.
+- Folders can be moved and deleted whole, except the ones in the sidebar. Taking a folder off the sidebar leaves the folder and its files alone. Hidden files and unfinished downloads are not shown.
 - The app goes online only to ask GitHub, once each time it opens, whether there is a newer version.
 
 ## Automatic tidying
 
-Choose a folder for a type of file once, and new downloads of that type move there by themselves.
+Choose a folder for a type of file once, and new downloads of that type move there by themselves. This happens only in Downloads, never in your other folders.
 
 - Only files that arrive after you choose are moved. What was already in Downloads stays, also after you rename or edit it.
 - A new file first stays in Downloads for 5 minutes (or 1 minute, 1 hour, 1 day), and it moves only when it has stopped changing. Unfinished downloads and empty files are left alone.
@@ -60,7 +72,7 @@ Run the tests with `go test ./...`. To try the app on sample files, set `TIDY_TE
 The website is in `docs`. Its demo uses the real app screens, so after changing `frontend`, copy them over:
 
 ```bash
-cp frontend/app.js frontend/pdf.js frontend/style.css docs/demo/
+cp frontend/app.js frontend/find.js frontend/pdf.js frontend/style.css docs/demo/
 ```
 
 ## Made with

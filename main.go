@@ -43,9 +43,11 @@ type App struct {
 	ctx     context.Context
 	mu      sync.Mutex
 	library *tidy.Library
-	places  []tidy.Place
+	folders *tidy.Folders
+	index   *tidy.Index
 	auto    *tidy.Auto
 	desk    desk
+	renames map[int64]bool
 
 	testing  bool
 	syncing  sync.Mutex
@@ -59,6 +61,7 @@ type View struct {
 	Trash       string       `json:"trash"`
 	Files       []tidy.File  `json:"files"`
 	Places      []tidy.Place `json:"places"`
+	Folders     []tidy.Place `json:"folders"`
 	Photos      []string     `json:"photos"`
 }
 
@@ -66,20 +69,24 @@ func (a *App) Load() (View, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	files, err := a.library.Files()
+	folders := a.folders.All()
 	places := []tidy.Place{}
-	for _, place := range a.places {
-		if info, err := os.Stat(place.Path); err == nil && info.IsDir() {
+	for _, place := range folders[1:] {
+		if !place.Added {
 			places = append(places, place)
 		}
 	}
-	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places, pdf.PhotoFormats}, explain(err, "Downloads")
+	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places, folders, pdf.PhotoFormats}, explain(err, "Downloads")
 }
 
 func (a *App) Move(names []string, folder string) (tidy.Result, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	result, err := a.library.Move(names, folder)
+	a.index.Refresh()
 	a.auto.Count(result.Moved, 0)
+	// What the user puts into Downloads by hand is not a new download, so automatic tidying leaves it there.
+	a.auto.Keep(result.Back)
 	return result, explain(err, filepath.Base(folder))
 }
 
@@ -87,15 +94,73 @@ func (a *App) Undo(id int64) tidy.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	result := a.library.Undo(id)
-	a.auto.Count(-result.Moved, 0)
+	a.index.Refresh()
+	if !a.renames[id] {
+		a.auto.Count(-result.Moved, 0)
+	}
 	a.auto.Keep(result.Back)
 	return result
+}
+
+func (a *App) Rename(id, name string) (tidy.Result, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	result, err := a.library.Rename(id, name)
+	a.renames[result.ID] = true
+	a.index.Refresh()
+	return result, err
+}
+
+func (a *App) Find(words, kind string, since int64) tidy.Search {
+	return a.index.Find(words, kind, since, time.Now())
+}
+
+func (a *App) Browse(id string) (tidy.Listing, error) {
+	listing, err := a.library.Browse(id)
+	return listing, explain(err, filepath.Base(id))
+}
+
+func (a *App) SearchAll() error {
+	closed, err := a.folders.OpenAll()
+	a.index.Refresh()
+	if len(closed) > 0 {
+		err = fs.ErrPermission
+	}
+	return explain(err, strings.Join(closed, " and "))
+}
+
+// AddFolder lets the user pick a folder for the sidebar. It returns "" if they changed their mind.
+func (a *App) AddFolder() (string, error) {
+	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Choose a folder to show in Spotter"})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, a.addFolder(path)
+}
+
+func (a *App) addFolder(path string) error {
+	defer a.index.Refresh()
+	return explain(a.folders.Add(path), filepath.Base(path))
+}
+
+func (a *App) RemoveFolder(path string) error {
+	defer a.index.Refresh()
+	return a.folders.Remove(path)
+}
+
+func (a *App) Open(id string) error {
+	path, err := a.find(id)
+	if err != nil {
+		return errors.New("That file is no longer there.")
+	}
+	return tidy.Open(path)
 }
 
 func (a *App) Delete(names []string) tidy.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	result := a.library.Delete(names)
+	a.index.Refresh()
 	a.auto.Count(0, result.Freed)
 	return result
 }
@@ -184,9 +249,9 @@ func (a *App) ChooseFolder() (string, error) {
 }
 
 func (a *App) Reveal(name string) error {
-	path, err := a.library.Path(name)
+	path, err := a.find(name)
 	if err != nil {
-		return errors.New("That file is no longer in Downloads.")
+		return errors.New("That file is no longer there.")
 	}
 	return tidy.Reveal(path)
 }
@@ -220,7 +285,7 @@ func (a *App) finishWork(ctx context.Context) bool {
 func explain(err error, folder string) error {
 	switch {
 	case errors.Is(err, fs.ErrPermission) && goruntime.GOOS == "darwin":
-		return errors.New("Your Mac is blocking access to " + folder + ". Open System Settings → Privacy & Security → Files and Folders, allow Tidy Downloads, then open the app again.")
+		return errors.New("Your Mac is blocking access to " + folder + ". Open System Settings → Privacy & Security → Files and Folders, allow Spotter, then open the app again.")
 	case errors.Is(err, fs.ErrPermission):
 		return errors.New("You don't have permission to use " + folder + ".")
 	case errors.Is(err, fs.ErrNotExist):
@@ -241,6 +306,10 @@ func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, found := strings.CutPrefix(r.URL.Path, "/preview/")
+	// A whole path has slashes, which the web view would tidy up, so it comes as a parameter.
+	if path := r.URL.Query().Get("path"); path != "" {
+		name = path
+	}
 	kind := previews[strings.ToLower(filepath.Ext(name))]
 	if !found || kind == "" {
 		http.NotFound(w, r)
@@ -284,9 +353,12 @@ func newApp() (*App, error) {
 			places[i].Path = filepath.Join(home, places[i].Name)
 		}
 	}
-	library := &tidy.Library{Downloads: downloads}
-	auto := &tidy.Auto{Library: library, Folder: filepath.Join(settings, "Tidy Downloads"), Every: 10 * time.Second}
-	return &App{library: library, places: places, auto: auto, testing: home != ""}, nil
+	// The app used to be called Tidy Downloads. Its settings stay in that folder, so an update keeps them.
+	settings = filepath.Join(settings, "Tidy Downloads")
+	folders := &tidy.Folders{Downloads: downloads, Usual: places, File: filepath.Join(settings, "folders.json")}
+	library := &tidy.Library{Downloads: downloads, Folders: folders}
+	auto := &tidy.Auto{Library: library, Folder: settings, Every: 10 * time.Second}
+	return &App{library: library, folders: folders, index: &tidy.Index{Folders: folders}, auto: auto, renames: map[int64]bool{}, testing: home != ""}, nil
 }
 
 func (a *App) start(ctx context.Context) {
@@ -310,7 +382,7 @@ func main() {
 		return
 	}
 	err = wails.Run(&options.App{
-		Title:            "Tidy Downloads",
+		Title:            "Spotter",
 		Width:            1200,
 		Height:           760,
 		MinWidth:         760,
@@ -322,7 +394,7 @@ func main() {
 		BackgroundColour: &options.RGBA{},
 		Mac:              &mac.Options{TitleBar: mac.TitleBarHiddenInset(), WebviewIsTransparent: true, WindowIsTranslucent: true},
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId:               "tidy-downloads",
+			UniqueId:               "spotter",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { runtime.WindowUnminimise(app.ctx); runtime.Show(app.ctx) },
 		},
 	})

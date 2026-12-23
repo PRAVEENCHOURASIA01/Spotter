@@ -2,13 +2,13 @@
 <plist version="1.0">
     <dict>
         <key>NSDownloadsFolderUsageDescription</key>
-        <string>Tidy Downloads needs to see your Downloads folder so it can show the files in it.</string>
+        <string>Spotter shows the files in Downloads and searches their names. Nothing leaves your Mac.</string>
         <key>NSDocumentsFolderUsageDescription</key>
-        <string>Tidy Downloads saves copies to Documents when you choose it.</string>
+        <string>Spotter shows the files in Documents, searches their names and moves files there when you ask. Nothing leaves your Mac.</string>
         <key>NSDesktopFolderUsageDescription</key>
-        <string>Tidy Downloads saves copies to Desktop when you choose it.</string>
+        <string>Spotter shows the files on your Desktop, searches their names and moves files there when you ask. Nothing leaves your Mac.</string>
         <key>NSRemovableVolumesUsageDescription</key>
-        <string>Tidy Downloads saves copies to this drive when you choose it.</string>
+        <string>Spotter shows the files on this drive and moves files there when you ask. Nothing leaves your Mac.</string>
         <key>CFBundlePackageType</key>
         <string>APPL</string>
         <key>CFBundleName</key>

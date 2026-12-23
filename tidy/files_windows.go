@@ -43,6 +43,18 @@ func lastTouched(info fs.FileInfo) time.Time {
 	return latest
 }
 
+func created(info fs.FileInfo) time.Time {
+	if data, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
+		return time.Unix(0, data.CreationTime.Nanoseconds())
+	}
+	return info.ModTime()
+}
+
+func onlyInCloud(info fs.FileInfo) bool {
+	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	return ok && data.FileAttributes&(windows.FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS|windows.FILE_ATTRIBUTE_RECALL_ON_OPEN) != 0
+}
+
 func tryLock(path string) (func(), error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {

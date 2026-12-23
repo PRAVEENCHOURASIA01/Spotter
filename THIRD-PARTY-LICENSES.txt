@@ -1,4 +1,4 @@
-Tidy Downloads contains these free libraries. Thank you to everyone who made them.
+Spotter contains these free libraries. Thank you to everyone who made them.
 
 PDFium itself contains other free libraries, among them FreeType, libjpeg-turbo, OpenJPEG, Little CMS, Anti-Grain Geometry, zlib and ICU.
 Portions of this software are copyright The FreeType Project (www.freetype.org). All rights reserved.

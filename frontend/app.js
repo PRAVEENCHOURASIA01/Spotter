@@ -5,7 +5,7 @@ const kinds = {
   slides: ["Presentation", "Presentations"], video: ["Video", "Videos"], audio: ["Audio", "Audio"], archive: ["Zip file", "Zip files"],
   installer: ["App", "Apps"], folder: ["Folder", "Folders"], other: ["File", "Other files"],
 };
-const pages = { automatic: "Automatic tidying", cleanup: "Clean up", duplicates: "Duplicates", tools: "PDF tools", support: "Support this app" };
+const pages = { recent: "Recent files", browse: "", automatic: "Automatic tidying", cleanup: "Clean up", duplicates: "Duplicates", tools: "PDF tools", support: "Support this app" };
 // The UPI ID that support goes to. While it is empty, the app never mentions support.
 const upi = "9301650119@ybl";
 const amounts = [["50", "₹50"], ["100", "₹100"], ["500", "₹500"], ["any", "Any amount"]];
@@ -18,7 +18,7 @@ const orders = {
   name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
 };
 
-let view = { files: [], places: [] };
+let view = { files: [], places: [], folders: [] };
 let byName = new Map();
 let folders = [];
 let twins = null;
@@ -30,7 +30,7 @@ let loads = 0;
 let offer = null;
 let thanks = null;
 let amount = "any";
-let open = null;
+let open = "recent";
 let query = "";
 let selected = new Set();
 let anchor = null;
@@ -50,10 +50,15 @@ const files = (n, names = []) => `${n.toLocaleString()} ${names.some(isFolder) ?
 const copies = n => n === 1 ? "1 extra copy" : `${n.toLocaleString()} extra copies`;
 const baseName = path => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const total = list => list.reduce((sum, file) => sum + Math.max(file.size, 0), 0);
-const previewURL = file => `preview/${encodeURIComponent(file.id || file.name)}?v=${file.modified}`;
+const isPath = id => /^([/\\]|[A-Za-z]:)/.test(id);
+let previewURL = file => isPath(file.id) ? `preview/file.${file.format}?path=${encodeURIComponent(file.id)}&v=${file.modified}` : `preview/${encodeURIComponent(file.id)}?v=${file.modified}`;
+const drawable = file => visual.has(file.format) && !file.cloud;
+
+// Adding up every folder that a search finds would take too long, so those show no size.
+const unknown = -2;
 
 function size(bytes) {
-  if (bytes < 0) return "…";
+  if (bytes < 0) return bytes === unknown ? "" : "…";
   if (bytes < 1000) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let i = -1;
@@ -134,7 +139,7 @@ async function smaller(url) {
 }
 
 function forgetOldThumbs() {
-  const current = new Set(view.files.map(previewURL));
+  const current = new Set([...byName.values(), ...brought].map(previewURL));
   thumbs.forEach((small, url) => {
     if (current.has(url) || url.startsWith("preview/elsewhere")) return;
     URL.revokeObjectURL(small);
@@ -143,29 +148,42 @@ function forgetOldThumbs() {
 }
 
 function group() {
-  byName = new Map(view.files.map(file => [file.name, file]));
+  byName = new Map([...view.files, ...(here?.files || []), ...(found?.files || [])].map(file => [file.id, file]));
   folders = Object.keys(kinds).map(kind => ({ kind, files: view.files.filter(file => file.kind === kind) })).filter(folder => folder.files.length);
   if (order === "large") folders.sort((a, b) => total(b.files) - total(a.files));
 }
 
 const present = names => names.map(name => byName.get(name)).filter(Boolean);
 const pairs = () => (twins || []).map(present).filter(list => list.length > 1);
-const extras = () => pairs().flatMap(list => list.slice(1).map(file => file.name));
+const extras = () => pairs().flatMap(list => list.slice(1).map(file => file.id));
 
 const sections = () => clean ? [
   { id: "copies", name: "Extra copies", why: "They have the same name and exactly the same content as a file you keep.", files: clean.copies.map(present).flatMap(list => list.slice(1)) },
   { id: "installers", name: "Old installers", why: "They have been here for more than two weeks. An app keeps working without its installer.", files: present(clean.installers) },
   { id: "big", name: "Big files you may have forgotten", why: "They are over 100 MB and nothing changed in them for three months. They are not ticked, because only you know if you still need them.", files: present(clean.big) },
 ].filter(section => section.files.length) : [];
-const safe = () => sections().filter(section => section.id !== "big").flatMap(section => section.files.map(file => file.name));
+const safe = () => sections().filter(section => section.id !== "big").flatMap(section => section.files.map(file => file.id));
 
 function drawNav() {
-  const item = (id, name, count, mark) => {
-    const button = el("button", { onclick: () => visit(id) }, mark, el("span", { textContent: name }), el("small", { textContent: count === null ? "" : count.toLocaleString() }));
-    if (open === id) button.setAttribute("aria-current", "page");
+  const item = (id, name, count, mark, path) => {
+    const button = el("button", { onclick: () => visit(id, { path }), title: path || "" }, mark, el("span", { textContent: name }), el("small", { textContent: count === null ? "" : count.toLocaleString() }));
+    if (path ? path === top : open === id) button.setAttribute("aria-current", "page");
+    if (path || id === null) dropHere(button, path || view.folders[0]?.path);
     return button;
   };
-  $("nav").replaceChildren(item(null, "Downloads", view.files.length, icon("download")), item("automatic", pages.automatic, null, icon("auto")), item("cleanup", pages.cleanup, null, icon("clean")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")), item("tools", pages.tools, null, icon("pdf")));
+  // In a folder inside another one, the closest folder of the sidebar is lit.
+  const top = open === "browse" ? here.trail[0]?.path || here.path : "";
+  const downloads = item(null, "Downloads", view.files.length, icon("download"));
+  if (top && top === view.folders[0]?.path) downloads.setAttribute("aria-current", "page");
+  $("nav").replaceChildren(item("recent", pages.recent, null, icon("clock")), downloads,
+    el("h2", {}, el("span", { textContent: "Folders" }), el("button", { className: "add", title: "Add a folder", "aria-label": "Add a folder", onclick: addFolder }, icon("plus"))),
+    ...view.folders.slice(1).map(place => {
+      const button = item("browse", place.name, null, icon(place.added ? "folder" : placeIcons[place.name] || place.name), place.path);
+      if (!place.added) return button;
+      return el("div", { className: "added" }, button, el("button", { className: "remove", title: "Take off the sidebar", "aria-label": `Take ${place.name} off the sidebar`, onclick: () => removeFolder(place) }, icon("close")));
+    }),
+    el("h2", { textContent: "Tools" }),
+    item("automatic", pages.automatic, null, icon("auto")), item("cleanup", pages.cleanup, null, icon("clean")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")), item("tools", pages.tools, null, icon("pdf")));
   $("support").hidden = !upi;
   open === "support" ? $("support").setAttribute("aria-current", "page") : $("support").removeAttribute("aria-current");
   if (!folders.length) return;
@@ -181,39 +199,44 @@ function folderCard(folder) {
   const art = el("div", { className: "art" }, el("div", { className: "back" }));
   folder.files.slice(0, 2).forEach(file => {
     const lines = () => el("div", {}, el("i"), el("i"), el("i"));
-    art.append(el("div", { className: "sheet" }, visual.has(file.format) ? picture(file, lines) : lines()));
+    art.append(el("div", { className: "sheet" }, drawable(file) ? picture(file, lines) : lines()));
   });
   const formats = [...new Set(folder.files.map(file => file.format).filter(Boolean))];
   art.append(el("div", { className: "front" }, el("span", { textContent: formats.slice(0, 2).map(format => format.toUpperCase()).join(", ") + (formats.length > 2 ? "…" : "") })));
   return el("button", { className: "case", style: `--kind: var(--${folder.kind})`, onclick: () => visit(folder.kind) },
-    art, el("b", { textContent: kinds[folder.kind][1] }), el("small", { textContent: `${files(folder.files.length, folder.files.map(file => file.name))}, ${size(total(folder.files))}` }));
+    art, el("b", { textContent: kinds[folder.kind][1] }), el("small", { textContent: `${files(folder.files.length, folder.files.map(file => file.id))}, ${size(total(folder.files))}` }));
 }
 
-function tile(file, note = "") {
-  const thumb = el("div", { className: "thumb" }, visual.has(file.format) ? picture(file, () => page(file)) : page(file));
+function tile(file, note = "", where = "") {
+  const thumb = el("div", { className: "thumb" }, drawable(file) ? picture(file, () => page(file)) : page(file));
   const details = [
-    el("span", { className: "note", textContent: note }),
+    el("span", { className: where ? "note where" : "note", textContent: note || where, title: where }),
     el("span", { className: "date", textContent: day(file.modified) }),
     el("span", { className: "size", textContent: size(file.size) }),
   ];
   const pick = el("button", { className: "pick", draggable: true, title: file.name }, thumb, el("span", { className: "name" }, el("span", { textContent: file.name })), ...details);
-  pick.onclick = event => choose(file.name, event.shiftKey);
-  pick.ondblclick = () => look(file.name);
-  pick.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); look(file.name); } };
+  pick.onclick = event => choose(file.id, event.shiftKey);
+  pick.ondblclick = () => openFile(file);
+  pick.oncontextmenu = event => { event.preventDefault(); showMenu(file, event.clientX, event.clientY); };
+  pick.onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); openFile(file); }
+    if (event.key === "F2") { event.preventDefault(); rename(file); }
+    if (event.key.startsWith("Arrow") && !event.metaKey && !event.altKey) { event.preventDefault(); walk(pick, event.key); }
+  };
   pick.ondragstart = event => {
-    if (!selected.has(file.name)) { selected = new Set([file.name]); anchor = file.name; mark(); }
+    if (!selected.has(file.id)) { selected = new Set([file.id]); anchor = file.id; mark(); }
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", files(selected.size, [...selected]));
     document.body.classList.add("dragging");
   };
   pick.ondragend = () => document.body.classList.remove("dragging");
-  tiles.set(file.name, pick);
+  tiles.set(file.id, pick);
   return el("div", { className: "file" }, pick, el("span", { className: "tick" }, icon("check")),
-    el("button", { className: "look", title: "Preview", "aria-label": `Preview ${file.name}`, onclick: () => look(file.name) }, icon("eye")));
+    el("button", { className: "look", title: "Preview", "aria-label": `Preview ${file.name}`, onclick: () => look(file.id) }, icon("eye")));
 }
 
-function empty(title, text) {
-  return el("div", { className: "empty" }, el("b", { textContent: title }), el("span", { textContent: text }));
+function empty(title, text, ...buttons) {
+  return el("div", { className: "empty" }, el("b", { textContent: title }), el("span", { textContent: text }), buttons.length ? el("div", { className: "row" }, ...buttons) : "");
 }
 
 function twinGroup(list) {
@@ -229,44 +252,52 @@ function draw() {
   const cleanup = open === "cleanup";
   const pdf = open === "tools";
   const choosingFiles = pdf && job?.tool && job.stage === "choose" && options().length > 0;
+  const browsing = open === "browse";
   const plain = open === "automatic" || open === "support" || pdf;
   const groups = duplicates ? pairs().filter(list => list.some(matches)) : [];
-  const source = plain ? [] : cleanup ? sections().flatMap(section => section.files) : duplicates ? pairs().flat() : open === null ? view.files : view.files.filter(file => file.kind === open);
-  shown = duplicates ? groups.flat() : cleanup ? source : source.filter(matches).sort(orders[order]);
-  const visible = new Set(shown.map(file => file.name));
+  const source = plain ? [] : open === "recent" ? found?.files || [] : browsing ? here.files || [] : cleanup ? sections().flatMap(section => section.files) : duplicates ? pairs().flat() : open === null ? view.files : view.files.filter(file => file.kind === open);
+  shown = duplicates ? groups.flat() : cleanup || open === "recent" ? source : source.filter(matches).sort(orders[order]);
+  if (browsing) shown.sort((a, b) => (b.kind === "folder") - (a.kind === "folder"));
+  const visible = new Set(shown.map(file => file.id));
   selected = new Set([...selected].filter(name => visible.has(name)));
   tiles = new Map();
   queue = [];
   watcher.disconnect();
   drawNav();
-  $("home").hidden = open === null;
-  $("home").title = pdf && job ? "Back" : "Back to Downloads";
-  $("home").setAttribute("aria-label", $("home").title);
-  $("sorting").hidden = open in pages && !choosingFiles;
+  $("home").hidden = !past.length && !(pdf && job);
+  $("sorting").hidden = open in pages && !choosingFiles && !browsing;
+  $("types").hidden = $("times").hidden = open !== "recent";
+  $("types").classList.toggle("on", $("type").value !== "");
+  $("times").classList.toggle("on", $("time").value !== "");
+  $("searching").classList.toggle("wide", open === "recent");
+  $("search").placeholder = open === "recent" ? "Search all your files" : browsing ? "Search this folder" : "Search files";
   $("layouts").hidden = plain;
   $("searching").hidden = (plain || cleanup) && !choosingFiles;
-  $("all").hidden = plain || cleanup;
+  $("all").hidden = plain || cleanup || open === "recent";
   $("dock").classList.toggle("bare", plain);
   $("sort").value = order;
   $("as-icons").setAttribute("aria-pressed", layout === "icons");
   $("as-list").setAttribute("aria-pressed", layout === "list");
-  $("title").textContent = open === null ? "Downloads" : pdf ? pdfTitle() : pages[open] || kinds[open][1];
+  $("title").textContent = open === null ? "Downloads" : browsing ? baseName(here.path) : open === "recent" && searching() ? "Search" : pdf ? pdfTitle() : pages[open] || kinds[open][1];
   const spare = extras();
   const freed = size(total(spare.map(name => byName.get(name))));
-  $("subtitle").textContent = duplicates ? (spare.length ? `${copies(spare.length)}, ${freed}` : "") : shown.length ? `${files(shown.length, shown.map(file => file.name))}, ${size(total(shown))}` : "";
+  $("subtitle").textContent = duplicates ? (spare.length ? `${copies(spare.length)}, ${freed}` : "") : open === "recent" ? foundText() : shown.length ? `${files(shown.length, shown.map(file => file.id))}, ${size(total(shown))}` : "";
+  if (browsing) drawTrail();
   const parts = [];
   if (open === "automatic") parts.push(...automaticPage());
   else if (open === "support") parts.push(supportPage());
   else if (pdf) parts.push(...pdfPage());
-  else if (failure) parts.push(empty("Can't open Downloads", failure));
+  else if (open === "recent") parts.push(...recentPage());
+  else if (browsing && !source.length) parts.push(hereEmpty());
+  else if (failure && !browsing) parts.push(empty("Can't open Downloads", failure));
   else if (duplicates && !twins) parts.push(empty("Looking for duplicates…", "Comparing the names and what is inside each file."));
   else if (duplicates && !source.length) parts.push(empty("No duplicates", "No file in Downloads has an extra copy."));
   else if (cleanup && !clean) parts.push(empty("Looking through Downloads…", "Comparing files and checking how old they are."));
   else if (cleanup && !source.length) parts.push(empty("Nothing to clean up", "Downloads has no extra copies, old installers or big forgotten files."));
   else if (cleanup) parts.push(...cleanupPage());
-  else if (!view.files.length) parts.push(empty("Downloads is empty", "Files you download will show up here."));
+  else if (!browsing && !view.files.length) parts.push(empty("Downloads is empty", "Files you download will show up here."));
   else if (!source.length) parts.push(empty(`No ${kinds[open][1].toLowerCase()} left to sort`, "Go back to Downloads to see the rest."));
-  else if (!shown.length) parts.push(empty("No matching files", `Nothing here has “${query.trim()}” in its name.`));
+  else if (!shown.length) parts.push(empty("No matching files", `Nothing here has “${query.trim()}” in its name.`, el("button", { className: "quiet strong", textContent: "Search all your files", onclick: () => visit("recent", { words: query }) })));
   else if (duplicates) {
     if (!words) parts.push(el("div", { className: "summary" },
       el("p", { textContent: `${spare.length === 1 ? "This file has" : "These files have"} the same name and exactly the same content as one you keep. Removing ${spare.length === 1 ? "it" : "them"} frees ${freed} once you empty the ${view.trash}.` }),
@@ -282,7 +313,7 @@ function draw() {
   mark();
 }
 
-const selectable = () => open === "cleanup" ? safe() : open === "duplicates" ? extras().filter(name => tiles.has(name)) : shown.map(file => file.name);
+const selectable = () => open === "cleanup" ? safe() : open === "duplicates" ? extras().filter(name => tiles.has(name)) : shown.map(file => file.id);
 
 function mark() {
   tiles.forEach((pick, name) => pick.setAttribute("aria-pressed", selected.has(name)));
@@ -305,9 +336,9 @@ function mark() {
 
 function choose(name, range) {
   if (range && anchor !== null) {
-    const from = shown.findIndex(file => file.name === anchor);
-    const to = shown.findIndex(file => file.name === name);
-    if (from >= 0) shown.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(file => selected.add(file.name));
+    const from = shown.findIndex(file => file.id === anchor);
+    const to = shown.findIndex(file => file.id === name);
+    if (from >= 0) shown.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(file => selected.add(file.id));
   } else {
     selected.has(name) ? selected.delete(name) : selected.add(name);
     anchor = name;
@@ -315,10 +346,15 @@ function choose(name, range) {
   mark();
 }
 
-function visit(place) {
+function visit(place, { path = null, words = "", back = false } = {}) {
+  const same = open === place && (place !== "browse" || here?.path === path);
+  if (!back && !same) past = [...past.slice(-49), { place: open, path: here?.path, words: query }];
   leavePDF();
   open = place;
-  query = $("search").value = "";
+  if (place !== "browse") here = null;
+  else if (!same) here = { path, files: null, trail: [], problem: "" };
+  if (place !== "recent" || words !== query) found = null;
+  query = $("search").value = words;
   selected.clear();
   anchor = null;
   draw();
@@ -327,11 +363,15 @@ function visit(place) {
   if (open === "duplicates") { selected = new Set(extras()); mark(); findTwins(); }
   if (open === "cleanup") { clean = null; draw(); findMess(); }
   if (open === "automatic") checkAutomatic();
+  if (open === "recent") seek();
+  if (open === "browse") refreshHere();
+  allPlaces();
 }
 
 async function findTwins() {
   let found = [];
   try { found = await api.Duplicates(); } catch (error) { toast(String(error)); }
+  await released();
   if (open !== "duplicates") return;
   // Only what is new gets ticked, so a file the user unticked stays unticked.
   const known = new Set(extras());
@@ -344,6 +384,7 @@ async function findTwins() {
 async function findMess() {
   let found;
   try { found = await api.Cleanup(); } catch (error) { toast(String(error)); }
+  await released();
   if (open !== "cleanup") return;
   const known = new Set(safe());
   clean = found || clean || { copies: [], installers: [], big: [] };
@@ -358,8 +399,8 @@ function cleanupPage() {
     el("button", { id: "free-now", className: "delete strong", onclick: () => ask([...selected]) }, icon("trash"), el("span")));
   return [head, ...sections().map(section => {
     const all = el("button", { className: "link", onclick: () => {
-      const every = section.files.every(file => selected.has(file.name));
-      section.files.forEach(file => every ? selected.delete(file.name) : selected.add(file.name));
+      const every = section.files.every(file => selected.has(file.id));
+      section.files.forEach(file => every ? selected.delete(file.id) : selected.add(file.id));
       mark();
     } });
     all.dataset.section = section.id;
@@ -379,7 +420,7 @@ function markCleanup() {
   $("free-now").disabled = Boolean(busy) || !n;
   sections().forEach(section => {
     const button = document.querySelector(`[data-section=${section.id}]`);
-    if (button) button.textContent = section.files.every(file => selected.has(file.name)) ? "Untick all" : "Tick all";
+    if (button) button.textContent = section.files.every(file => selected.has(file.id)) ? "Untick all" : "Tick all";
   });
 }
 
@@ -427,7 +468,7 @@ function ruleRow(kind) {
   mark.style.setProperty("--kind", `var(--${kind})`);
   const row = el("div", { className: folder ? "rule on" : "rule" }, mark, el("b", { textContent: name }), el("label", { className: "choice" }, select, icon("next")));
   if (auto.trouble[kind]) row.append(el("p", { className: "bad", textContent: `${auto.trouble[kind]} Until then these files stay in Downloads.` }));
-  const waiting = offer?.kind === kind ? present(offer.names).map(file => file.name) : [];
+  const waiting = offer?.kind === kind ? present(offer.names).map(file => file.id) : [];
   if (waiting.length) {
     const move = el("button", { className: "link", textContent: `Move ${waiting.length === 1 ? "it" : "them"} now`, onclick: () => { const { folder } = offer; offer = null; send(waiting, folder); } });
     row.append(el("p", {}, `${files(waiting.length)} already in Downloads ${waiting.length === 1 ? "stays" : "stay"} there. `, move));
@@ -534,7 +575,7 @@ const done = () => [thanks?.sorted ? `sorted ${files(thanks.sorted)}` : "", than
 
 function supportCard() {
   return el("div", { className: "summary ask" }, icon("heart"),
-    el("p", {}, el("b", { textContent: `Tidy Downloads has ${done()} for you` }), el("span", { textContent: "It is free and made by one person. If it helped, you can give something back." })),
+    el("p", {}, el("b", { textContent: `Spotter has ${done()} for you` }), el("span", { textContent: "It is free and made by one person. If it helped, you can give something back." })),
     el("button", { className: "quiet", textContent: "Not now", onclick: () => answer(false) }),
     el("button", { className: "quiet strong", textContent: "Support", onclick: async () => { await answer(false); visit("support"); } }));
 }
@@ -556,7 +597,7 @@ function supportPage() {
   return el("div", { className: "support" },
     el("div", {},
       el("h2", { textContent: thanks?.done ? "Thank you for your support" : "Free for everyone, and it stays free" }),
-      el("p", { textContent: `${did ? `So far Tidy Downloads has ${did} for you. ` : ""}There are no ads, no account and no paid version. I make it on my own, so if it saves you time, you can give back whatever you like. Everything works the same if you don't.` }),
+      el("p", { textContent: `${did ? `So far Spotter has ${did} for you. ` : ""}There are no ads, no account and no paid version. I make it on my own, so if it saves you time, you can give back whatever you like. Everything works the same if you don't.` }),
       el("div", { className: "amounts", role: "group", "aria-label": "Amount" }, ...amounts.map(([id, name]) => el("button", { className: "quiet", textContent: name, "aria-pressed": amount === id, onclick: () => { amount = id; redraw(); } }))),
       thanks?.done ? "" : el("button", { className: "link", textContent: "I have paid", onclick: () => answer(true) })),
     el("figure", {}, el("img", { src: `support/${amount}.svg`, alt: `UPI code for ${amounts.find(([id]) => id === amount)[1]}`, draggable: false }),
@@ -571,9 +612,8 @@ function drawPlaces(box, names) {
     node.ondrop = event => { event.preventDefault(); node.classList.remove("over"); document.body.classList.remove("dragging"); action(); };
     return node;
   };
-  const known = { Videos: "Movies" };
   box.replaceChildren(
-    ...view.places.map(place => button(place, icon(known[place.name] || place.name), () => send(names(), place.path))),
+    ...view.places.filter(place => open !== "browse" || place.path !== here.path).map(place => button(place, icon(placeIcons[place.name] || place.name), () => send(names(), place.path))),
     ...extra.map(path => button({ name: baseName(path), path }, icon("folder"), () => send(names(), path))),
     button({ name: "Other…" }, icon("folder"), async () => {
       const list = names();
@@ -625,7 +665,7 @@ async function work(action, doing = "Moving…") {
 
 async function send(names, folder) {
   if (!names.length) return false;
-  const at = shown.findIndex(file => file.name === viewing);
+  const at = shown.findIndex(file => file.id === viewing);
   const worked = await work(async () => {
     const result = await api.Move(names, folder);
     const place = baseName(folder);
@@ -641,21 +681,21 @@ async function send(names, folder) {
 }
 
 function moveOn(at) {
-  if (!viewing || shown.some(file => file.name === viewing)) return;
+  if (!viewing || shown.some(file => file.id === viewing)) return;
   const next = shown[at] || shown[at - 1];
-  next ? look(next.name) : $("viewer").close();
+  next ? look(next.id) : $("viewer").close();
 }
 
 function ask(names) {
   if (busy || !names.length || $("confirm").open) return;
   const precious = open === "cleanup" ? names.filter(name => !safe().includes(name)) : [];
   if (open === "cleanup" && !precious.length) return remove(names);
-  const lost = open === "duplicates" ? pairs().filter(list => list.every(file => names.includes(file.name))) : [];
+  const lost = open === "duplicates" ? pairs().filter(list => list.every(file => names.includes(file.id))) : [];
   // One identical copy stays in Downloads, so there is nothing to lose and no need to ask.
   if (open === "duplicates" && !lost.length) return remove(names);
   const one = names.length === 1;
-  $("confirm-title").textContent = one ? `Delete “${names[0]}”?` : `Delete ${files(names.length, names)}?`;
-  $("confirm-text").textContent = `${precious.length && !one ? `${precious.length === 1 ? `“${precious[0]}” is not a copy or an installer` : `${precious.length} of them are not copies or installers`}, so check that you don't need ${precious.length === 1 ? "it" : "them"}. ` : ""}${lost.length ? `You ticked every copy of “${lost[0][0].name}”, so none will be left. ` : ""}${one ? "It moves" : "They move"} from Downloads to the ${view.trash}, so you can still get ${one ? "it" : "them"} back until you empty it.`;
+  $("confirm-title").textContent = one ? `Delete “${byName.get(names[0])?.name || names[0]}”?` : `Delete ${files(names.length, names)}?`;
+  $("confirm-text").textContent = `${precious.length && !one ? `${precious.length === 1 ? `“${precious[0]}” is not a copy or an installer` : `${precious.length} of them are not copies or installers`}, so check that you don't need ${precious.length === 1 ? "it" : "them"}. ` : ""}${lost.length ? `You ticked every copy of “${lost[0][0].name}”, so none will be left. ` : ""}${one ? "It moves" : "They move"} from ${placeOf(names)} to the ${view.trash}, so you can still get ${one ? "it" : "them"} back until you empty it.`;
   $("confirm-yes").textContent = `Move to ${view.trash}`;
   $("confirm").returnValue = "";
   $("confirm").onclose = () => { if ($("confirm").returnValue === "yes") remove(names); };
@@ -663,7 +703,7 @@ function ask(names) {
 }
 
 async function remove(names) {
-  const at = shown.findIndex(file => file.name === viewing);
+  const at = shown.findIndex(file => file.id === viewing);
   await work(async () => {
     const result = await api.Delete(names);
     const parts = [];
@@ -679,20 +719,21 @@ function takeBack(id) {
     const result = await api.Undo(id);
     if (!result.problems.length) lastMove = 0;
     const parts = [];
-    if (result.moved) parts.push(`Undone. ${files(result.moved)} back in Downloads.`);
+    if (result.moved) parts.push(renamed.has(id) ? "Undone. The old name is back." : `Undone. ${files(result.moved)} back in ${result.moved === 1 ? "its old place" : "their old places"}.`);
     if (result.problems.length) parts.push(`${files(result.problems.length)} could not be brought back:`);
     toast(parts.join(" ") || "There was nothing to undo.", { problems: result.problems });
   }, "Undoing…");
 }
 
 function look(name) {
-  const file = shown.find(f => f.name === name);
+  const file = shown.find(f => f.id === name);
   if (!file) return;
   viewing = name;
-  $("viewer-name").textContent = name;
+  $("viewer-name").textContent = file.name;
+  $("viewer-name").title = file.where ? `${file.where} › ${file.name}` : file.name;
   $("viewer-info").textContent = `${kinds[file.kind][0]}, ${size(file.size)}, ${day(file.modified)}`;
   const plain = () => page(file, true);
-  $("viewer-file").replaceChildren(visual.has(file.format) ? el("img", { src: previewURL(file), alt: "", onerror: event => event.target.replaceWith(plain()) }) : file.format === "pdf" ? el("iframe", { src: previewURL(file), title: name }) : plain());
+  $("viewer-file").replaceChildren(visual.has(file.format) ? el("img", { src: previewURL(file), alt: "", onerror: event => event.target.replaceWith(plain()) }) : file.format === "pdf" ? el("iframe", { src: previewURL(file), title: file.name }) : plain());
   const at = shown.indexOf(file);
   $("previous").disabled = at === 0;
   $("next").disabled = at === shown.length - 1;
@@ -700,8 +741,8 @@ function look(name) {
 }
 
 function step(by) {
-  const next = shown[shown.findIndex(file => file.name === viewing) + by];
-  if (next) look(next.name);
+  const next = shown[shown.findIndex(file => file.id === viewing) + by];
+  if (next) look(next.id);
 }
 
 async function load() {
@@ -716,7 +757,7 @@ async function load() {
   if (mine !== loads) return;
   [view, failure, thanks] = [next, problem, support];
   if (before === edits) auto = automatic;
-  view.files.forEach(file => { if (file.folder) file.size = known.get(file.name)?.size ?? -1; });
+  view.files.forEach(file => { if (file.folder) file.size = known.get(file.id)?.size ?? -1; });
   document.body.classList.toggle("darwin", view.system === "darwin");
   $("reveal").textContent = `Show in ${view.fileManager || "folder"}`;
   $("promise").textContent = `Files you delete go to the ${view.trash}, so you can get them back.`;
@@ -725,7 +766,9 @@ async function load() {
   redraw();
   forgetOldThumbs();
   allPlaces();
-  measure(view.files);
+  measure(view.files, () => view.files);
+  if (open === "recent") await seek();
+  if (open === "browse") await refreshHere();
   if (open === "duplicates") findTwins();
   if (open === "cleanup") findMess();
 }
@@ -737,21 +780,33 @@ function redraw() {
   $("content").scrollTop = top;
 }
 
-async function measure(list) {
+async function measure(list, now) {
   let changed = false;
   for (const file of list.filter(file => file.folder)) {
-    const bytes = await api.FolderSize(file.name);
-    if (list !== view.files) return;
+    const bytes = await api.FolderSize(file.id);
+    if (list !== now()) return;
     if (bytes === file.size) continue;
     file.size = bytes;
     changed = true;
   }
   if (changed) await released();
   // Redrawing in the middle of a drag would cancel it.
-  if (changed && list === view.files && !document.body.classList.contains("dragging")) redraw();
+  if (changed && list === now() && !document.body.classList.contains("dragging")) redraw();
 }
 
-$("search").oninput = event => { query = event.target.value; selected.clear(); draw(); };
+$("search").oninput = event => {
+  query = event.target.value;
+  selected.clear();
+  if (open !== "recent") return draw();
+  $("content").scrollTop = 0;
+  seek();
+};
+$("search").onkeydown = async event => {
+  if (event.key !== "ArrowDown" && event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  if (open === "recent") await seek();
+  tiles.values().next().value?.focus();
+};
 const selectAll = () => { selected = new Set(selectable()); mark(); };
 $("all").onclick = () => {
   if (selectable().every(name => selected.has(name))) { selected.clear(); mark(); } else selectAll();
@@ -761,15 +816,15 @@ $("update").onclick = () => api.OpenWebsite();
 const arrange = to => { layout = to; localStorage.setItem("layout", to); draw(); };
 $("as-icons").onclick = () => arrange("icons");
 $("as-list").onclick = () => arrange("list");
-$("home").onclick = () => open === "tools" ? stepBack() : visit(null);
-$("to-pdf").onclick = () => startWith(shown.filter(file => selected.has(file.name)));
+$("home").onclick = () => open === "tools" ? stepBack() : goBack();
+$("to-pdf").onclick = () => startWith(shown.filter(file => selected.has(file.id)));
 $("support").onclick = () => visit("support");
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
 $("delete").onclick = () => ask([...selected]);
 $("viewer-delete").onclick = () => ask([viewing]);
 $("close").onclick = () => $("viewer").close();
-$("reveal").onclick = () => api.Reveal(viewing).catch(error => toast(String(error)));
+$("reveal").onclick = () => reveal(viewing);
 $("viewer").onclick = event => { if (event.target === $("viewer")) $("viewer").close(); };
 $("viewer").onclose = () => {
   const pick = tiles.get(viewing);
@@ -779,7 +834,7 @@ $("viewer").onclose = () => {
   if (pick) pick.focus();
 };
 document.onkeydown = event => {
-  if ($("confirm").open) return;
+  if ($("confirm").open || $("rename").open || !$("menu").hidden) return;
   const typing = event.target.tagName === "INPUT";
   if (!typing && (event.key === "Delete" || event.key === "Backspace" && event.metaKey)) {
     event.preventDefault();
@@ -792,6 +847,7 @@ document.onkeydown = event => {
     return;
   }
   const command = event.metaKey || event.ctrlKey;
+  if (event.altKey && event.key === "ArrowLeft" || event.metaKey && event.key === "[") { event.preventDefault(); if (!$("home").hidden) $("home").click(); }
   if (command && event.key === "f") { event.preventDefault(); $("search").focus(); }
   if (command && event.key === "a" && !typing) { event.preventDefault(); selectAll(); }
   if (command && event.key === "z" && !typing && lastMove) { event.preventDefault(); takeBack(lastMove); }
@@ -809,7 +865,7 @@ window.onfocus = async () => {
   await released();
   if (api && idle() && !choosing()) load();
 };
-const idle = () => !busy && !viewing && !$("confirm").open && !document.body.classList.contains("dragging");
+const idle = () => !busy && !viewing && !$("confirm").open && !$("rename").open && $("menu").hidden && !document.body.classList.contains("dragging");
 // Redrawing would close a menu the user has just opened.
 let picking = 0;
 const choosing = () => Date.now() - picking < 15000;
@@ -819,6 +875,7 @@ async function start() {
   api = window.go?.main?.App;
   if (!api) return setTimeout(start, 50);
   await load();
+  if (window.runtime) $("search").focus();
   const version = await api.NewVersion();
   $("update").hidden = !version;
   $("update").firstChild.textContent = `Version ${version} is out`;
@@ -827,7 +884,9 @@ async function watch() {
   for (;;) {
     await pause(4000);
     if (api && auto && !document.hidden) await checkAutomatic().catch(() => {});
+    if (api && !document.hidden && idle() && !choosing()) await (open === "recent" ? seek() : open === "browse" ? refreshHere() : null);
   }
 }
+prepareFind();
 start();
 watch();

@@ -118,4 +118,4 @@ func lock(path string, patience time.Duration) (func(), error) {
 	}
 }
 
-var errLocked = errors.New("Another copy of Tidy Downloads is busy. Try again in a moment.")
+var errLocked = errors.New("Another copy of Spotter is busy. Try again in a moment.")

@@ -49,7 +49,7 @@ func (l *Library) Duplicates() ([][]string, error) {
 			byContent[string(sum)] = append(byContent[string(sum)], f)
 		}
 		for _, group := range byContent {
-			groups = append(groups, sameName(group)...)
+			groups = append(groups, splitByName(group)...)
 		}
 	}
 	l.hashes = hashes
@@ -71,8 +71,8 @@ func (l *Library) Duplicates() ([][]string, error) {
 	return names, nil
 }
 
-// sameName splits files with equal content into groups that also share a name, best one to keep first.
-func sameName(files []File) [][]File {
+// splitByName splits files with equal content into groups that also share a name, best one to keep first.
+func splitByName(files []File) [][]File {
 	names := map[string]bool{}
 	for _, f := range files {
 		names[original(f.Name)] = true

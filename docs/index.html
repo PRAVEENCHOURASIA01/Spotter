@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tidy Downloads: sort your Downloads folder, free</title>
-<meta name="description" content="A free app for Mac and Windows that sorts your Downloads by type, moves files where they belong, clears out duplicates, and does everyday PDF jobs without uploading anything.">
-<meta property="og:title" content="Tidy Downloads">
-<meta property="og:description" content="Sort your Downloads folder in a few clicks. Free for Mac and Windows.">
+<title>Spotter: find any file and keep Downloads tidy, free</title>
+<meta name="description" content="A free app for Mac and Windows that finds your files by name, shows what is new, sorts your Downloads by type, clears out duplicates, and does everyday PDF jobs without uploading anything.">
+<meta property="og:title" content="Spotter">
+<meta property="og:description" content="Find any file and keep your Downloads tidy. Free for Mac and Windows.">
 <meta property="og:image" content="https://praveenchourasia01.github.io/tidy-downloads/app-light.webp">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
@@ -14,17 +14,17 @@
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
 <header>
-  <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">Tidy Downloads</a>
+  <a class="brand" href="./"><img src="icon.png" alt="" width="34" height="34">Spotter</a>
   <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">Source code</a>
 </header>
 <main>
   <section class="hero">
     <div>
-      <h1>Your Downloads folder, finally sorted</h1>
-      <p>Everything you've downloaded, in folders by type. Pick a file, click where it belongs, and it moves there.</p>
+      <h1>Find any file. Keep Downloads tidy.</h1>
+      <p>Type part of a name and there it is, whichever folder it's in. And everything you've downloaded is sorted by type, ready to move where it belongs.</p>
       <div class="buttons">
         <a class="button" id="mac" href="#mac-steps">Get it for Mac</a>
-        <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Tidy-Downloads-Windows.exe">Download for Windows</a>
+        <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/Spotter-Windows.exe">Download for Windows</a>
       </div>
       <p class="small">Free, with no account. Needs macOS 13 or Windows 10, or newer. <a href="#open">See how to install it</a></p>
     </div>
@@ -42,12 +42,31 @@
     </div>
     <div id="window" class="window">
       <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-      <iframe id="demo" src="demo/" title="Tidy Downloads demo with sample files"></iframe>
-      <noscript><img src="app-light.webp" width="2400" height="1520" alt="The Tidy Downloads window, with folders for each type of file"></noscript>
+      <iframe id="demo" src="demo/" title="Spotter demo with sample files"></iframe>
+      <noscript><img src="app-light.webp" width="2400" height="1520" alt="The Spotter window, with recent files from all folders"></noscript>
     </div>
   </section>
 
   <section class="features">
+    <article class="full">
+      <div class="play search" aria-hidden="true">
+        <p><i></i><b>ticket</b></p>
+        <span style="--kind: #cf3f36">Train ticket.pdf<small>Downloads</small></span>
+        <span style="--kind: #cf3f36">Goa ticket.pdf<small>Documents › Travel</small></span>
+        <span style="--kind: #2f7fd1">Ticket photo.jpg<small>Pictures</small></span>
+      </div>
+      <div>
+        <h3>Where did I save that?</h3>
+        <p>One box looks through Downloads, Documents, Desktop, Pictures and any folder you add. Files show up while you type, with the folder they are in.</p>
+        <ul class="jobs">
+          <li>Search by name</li>
+          <li>Pick a type or a date</li>
+          <li>See your newest files first</li>
+          <li>Go through your folders</li>
+          <li>Open, preview and rename</li>
+        </ul>
+      </div>
+    </article>
     <article class="wide">
       <div class="play auto" aria-hidden="true">
         <div class="folder"><i></i><u></u><b></b></div>
@@ -103,7 +122,7 @@
     <article>
       <div class="play undo" aria-hidden="true"><div class="folder"><i></i><u></u><b></b></div><span>Undo</span></div>
       <h3>Changed your mind?</h3>
-      <p>Click Undo and the files you just moved are back in Downloads.</p>
+      <p>Click Undo and the files you just moved are back where they were.</p>
     </article>
     <article class="wide safe">
       <h3>Made to be safe</h3>
@@ -117,7 +136,7 @@
 
   <section id="open">
     <h2>Installing it</h2>
-    <p>Tidy Downloads is free and open source, so you can <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">read all of its code</a> first.</p>
+    <p>Spotter is free and open source, so you can <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads">read all of its code</a> first.</p>
     <div class="systems">
       <div id="mac-steps">
         <h3>On a Mac</h3>
@@ -127,7 +146,7 @@
           </li>
           <li>Press <b>Command</b> and <b>Space</b>, type <b>Terminal</b>, then press <b>Return</b>.</li>
           <li>Press <b>Command</b> and <b>V</b> to paste the line, then press <b>Return</b>.</li>
-          <li>The app installs and opens. If your Mac asks about your Downloads folder, click <b>Allow</b>.</li>
+          <li>The app installs and opens. If your Mac asks whether Spotter may look in a folder, click <b>Allow</b>.</li>
         </ol>
         <p>After that, open it from Applications like any other app. The line runs <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/blob/main/docs/install.sh">this short script</a>, which downloads the app from GitHub and puts it in Applications.</p>
         <p>If Terminal says “Paste Blocked”, that's because scammers also ask people to paste commands. Click <b>Paste Anyway</b> only if you trust this site.</p>
@@ -158,7 +177,7 @@
   <div id="next-steps"></div>
   <button class="button main" autofocus>Got it</button>
 </dialog>
-<footer><p>Tidy Downloads is free and open source. <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/issues">Report a problem</a></p></footer>
+<footer><p>Spotter is free and open source. It used to be called Tidy Downloads. <a href="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/issues">Report a problem</a></p></footer>
 <script src="site.js"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@ let brought = [];
 
 const isPhoto = file => (view.photos || []).includes(file.format);
 const fits = (tool, file) => tools[tool].mark === "Pictures" ? isPhoto(file) : file.kind === "pdf";
-const idOf = file => file.id || file.name;
+const idOf = file => file.id;
 const options = () => [...brought, ...view.files.filter(file => !file.folder)].filter(file => fits(job.tool, file));
 const pagesWord = n => `${n.toLocaleString()} page${n === 1 ? "" : "s"}`;
 const things = n => job.tool === "photos" ? `${n.toLocaleString()} photo${n === 1 ? "" : "s"}` : `${n.toLocaleString()} PDF${n === 1 ? "" : "s"}`;
@@ -51,6 +51,8 @@ function pickTool(id, file) {
 
 // The PDF tools button next to a selection skips the choosing.
 function startWith(chosen) {
+  // Files from other folders are not in the list of Downloads, so they are brought along.
+  brought.push(...chosen.filter(file => isPath(file.id) && !brought.some(other => other.id === file.id)));
   visit("tools");
   if (chosen.every(isPhoto)) job = { tool: "photos", files: chosen.map(idOf), stage: "choose" };
   else if (chosen.length > 1) job = { tool: "join", files: chosen.map(idOf), stage: "choose" };
@@ -58,7 +60,7 @@ function startWith(chosen) {
   draw();
 }
 
-let pageURL = (file, n) => `page/${encodeURIComponent(idOf(file))}?n=${n}&v=${file.modified}`;
+let pageURL = (file, n) => isPath(file.id) ? `page/file?path=${encodeURIComponent(file.id)}&n=${n}&v=${file.modified}` : `page/${encodeURIComponent(file.id)}?n=${n}&v=${file.modified}`;
 const canStart = chosen => chosen.length > 0 && (chosen.every(file => file?.kind === "pdf") || chosen.every(file => file && !file.folder && isPhoto(file)));
 
 function chooser() {
@@ -83,7 +85,7 @@ function chooser() {
       const id = idOf(file);
       job.files = job.files.includes(id) ? job.files.filter(other => other !== id) : [...job.files, id];
       markFiles(list);
-    } }, el("div", { className: "thumb" }, visual.has(file.format) ? picture(file, () => page(file)) : page(file)),
+    } }, el("div", { className: "thumb" }, drawable(file) ? picture(file, () => page(file)) : page(file)),
     el("span", { className: "name" }, el("span", { textContent: file.name })), el("span", { className: "size", textContent: size(file.size) }));
     pick.dataset.id = idOf(file);
     return el("div", { className: "file" }, pick, tool.many ? el("span", { className: "tick number" }) : "");
@@ -274,7 +276,7 @@ function leavePDF() {
 function stepBack() {
   if (job?.stage === "working") return api.StopPDF();
   if (job?.stage === "pages") { api.ClosePDF(); return enter("choose", { files: [] }); }
-  if (!job) return visit(null);
+  if (!job) return goBack();
   job = null;
   draw();
 }

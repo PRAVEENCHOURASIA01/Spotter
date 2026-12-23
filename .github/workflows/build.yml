@@ -31,16 +31,16 @@ jobs:
         run: |
           export CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
           wails build -clean -platform darwin/universal
-          codesign --force --deep --sign - "build/bin/Tidy Downloads.app"
-          codesign --verify --deep --strict "build/bin/Tidy Downloads.app"
+          codesign --force --deep --sign - "build/bin/Spotter.app"
+          codesign --verify --deep --strict "build/bin/Spotter.app"
           mkdir out
-          ditto -c -k --keepParent "build/bin/Tidy Downloads.app" out/Tidy-Downloads-Mac.zip
+          ditto -c -k --keepParent "build/bin/Spotter.app" out/Spotter-Mac.zip
       - name: Build for Windows
         if: runner.os == 'Windows'
         run: |
           wails build -clean -platform windows/amd64
           mkdir out
-          cp "build/bin/Tidy Downloads.exe" out/Tidy-Downloads-Windows.exe
+          cp "build/bin/Spotter.exe" out/Spotter-Windows.exe
       - name: Open the Windows app
         if: runner.os == 'Windows'
         shell: pwsh
@@ -51,7 +51,7 @@ jobs:
           Set-Content (Join-Path $testHome 'Downloads/letter.docx') 'sample'
           Set-Content (Join-Path $testHome 'Downloads/bill.pdf') 'sample'
           $env:TIDY_TEST_HOME = $testHome
-          $app = Start-Process out/Tidy-Downloads-Windows.exe -PassThru
+          $app = Start-Process out/Spotter-Windows.exe -PassThru
           Start-Sleep 15
           $app.Refresh()
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -59,7 +59,7 @@ jobs:
           $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
           $image.Save((Join-Path $pwd 'windows.png'))
-          if ($app.HasExited -or $app.MainWindowTitle -ne 'Tidy Downloads') { throw "The window did not open" }
+          if ($app.HasExited -or $app.MainWindowTitle -ne 'Spotter') { throw "The window did not open" }
           Stop-Process -Id $app.Id
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
@@ -82,6 +82,6 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" out/Tidy-Downloads-* --repo "$GITHUB_REPOSITORY" --title "Tidy Downloads ${GITHUB_REF_NAME#v}" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" out/Spotter-* --repo "$GITHUB_REPOSITORY" --title "Spotter ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

@@ -32,6 +32,22 @@ var kindOf = func() map[string]string {
 // macOS shows these folders as if they were single files.
 var packages = map[string]string{"app": "installer", "pages": "document", "rtfd": "document", "numbers": "sheet", "key": "slides"}
 
+// whole has the folders that programs use as one file. The app never looks inside them.
+var whole = set(".app .pages .numbers .key .rtfd .bundle .framework .plugin .kext .pkg .mpkg .xcodeproj .xcworkspace .playground .workflow .action .band .logicx .fcpbundle .sparsebundle .theater")
+
+// Moving or deleting one of these would break Photos, Music or iMovie, so they are not shown outside Downloads.
+var libraries = set(".photoslibrary .photolibrary .aplibrary .migratedphotolibrary .musiclibrary .tvlibrary .imovielibrary")
+
+func set(words string) map[string]bool {
+	m := map[string]bool{}
+	for _, word := range strings.Fields(words) {
+		m[word] = true
+	}
+	return m
+}
+
+func precious(name string) bool { return libraries[strings.ToLower(filepath.Ext(name))] }
+
 func classify(name string, folder bool) (format, kind string) {
 	format = strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	if folder {

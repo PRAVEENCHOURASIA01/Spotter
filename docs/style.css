@@ -81,6 +81,17 @@ h1 { font-size: clamp(40px, 4.4vw, 57px); font-weight: 740; letter-spacing: -.03
 .full .play { margin: 0; }
 .jobs { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .jobs li { padding: 6px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 13%, transparent); font-size: 15px; }
+.search { display: grid; align-content: space-between; }
+.search p { max-width: none; height: 46px; margin: 0; padding: 0 18px; display: flex; align-items: center; gap: 12px; border-radius: 23px; background: var(--paper); color: #17201d; font-size: 17px; box-shadow: 0 6px 20px #10201a26; }
+.search p i { width: 13px; height: 13px; flex: none; border: 2px solid #5d6b66; border-radius: 50%; position: relative; }
+.search p i::after { content: ""; position: absolute; left: 10px; top: 11px; width: 7px; height: 2px; background: #5d6b66; transform: rotate(45deg); }
+.search p b { font-weight: 550; overflow: hidden; white-space: nowrap; border-right: 2px solid #0b6e4f; animation: typed 6s steps(6) infinite; }
+.search span { height: 40px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 12px; font-size: 15px; background: linear-gradient(90deg, var(--kind) 5px, transparent 0), var(--well); animation: found 6s ease-out infinite; }
+.search span:nth-child(3) { animation-delay: .12s; }
+.search span:nth-child(4) { animation-delay: .24s; }
+.search small { color: var(--soft); font-size: 14px; white-space: nowrap; }
+@keyframes typed { 0%, 8% { max-width: 0; } 26%, 100% { max-width: 3.4em; } }
+@keyframes found { 0%, 26% { opacity: 0; transform: translateY(12px); } 34%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
 .gather { container-type: inline-size; }
 .gather i, .gather u { position: absolute; }
 .gather i { --go: calc(100cqw - 168px - var(--at)); left: var(--at); top: var(--y); width: 112px; aspect-ratio: 3 / 2; border-radius: 10px; border: 4px solid var(--paper); box-shadow: 0 8px 22px #10201a30; background: radial-gradient(circle at 70% 32%, #fffbe8 0 9px, transparent 10px), radial-gradient(130% 80% at 76% 118%, var(--near) 58%, transparent 59%), radial-gradient(120% 90% at 16% 112%, var(--hill) 56%, transparent 57%), var(--air); animation: gather 6s ease-in-out infinite; }

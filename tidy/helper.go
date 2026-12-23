@@ -60,17 +60,23 @@ func (a *Auto) Help(ctx context.Context) error {
 	}
 	version, missing := programVersion(program), 0
 	a.work(ctx, func() bool {
-		// An update removes the old app for a moment, so only a longer absence means it was deleted.
-		for !exists(program) {
+		for ctx.Err() == nil {
+			s, err := a.load()
+			if err == nil && !(s.needsHelper() && (s.Helper == "" || s.Helper == program && s.Version == version)) {
+				return false
+			}
+			if exists(program) {
+				missing = 0
+				return true
+			}
+			// An update removes the old app for a moment, so only a longer absence means it was deleted.
 			if missing++; missing > 6 {
 				stopWithComputer()
 				return false
 			}
 			time.Sleep(a.Every)
 		}
-		missing = 0
-		s, err := a.load()
-		return err != nil || s.needsHelper() && (s.Helper == "" || s.Helper == program && s.Version == version)
+		return false
 	})
 	return nil
 }
