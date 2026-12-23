@@ -6,11 +6,11 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap10 desktop rescap">
-  <!-- Name, Publisher and PublisherDisplayName are test values until Partner Center gives the real ones. pack.ps1 fills in Version. -->
-  <Identity Name="Spotter.Test" Publisher="CN=Spotter Test" Version="1.0.0.0" ProcessorArchitecture="x64"/>
+  <!-- Name, Publisher, PublisherDisplayName and DisplayName have to be the same as in Partner Center. pack.ps1 fills in Version. -->
+  <Identity Name="pcodes007.SpotterApp" Publisher="CN=A5504969-C257-41CA-ADD3-CAF408056550" Version="1.0.0.0" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>Spotter</DisplayName>
-    <PublisherDisplayName>Spotter Test</PublisherDisplayName>
+    <DisplayName>Spotter App</DisplayName>
+    <PublisherDisplayName>pcodes007</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
@@ -21,11 +21,11 @@
   </Resources>
   <Applications>
     <Application Id="Spotter" Executable="Spotter.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
-      <uap:VisualElements DisplayName="Spotter" Description="Find any file and keep your folders tidy" BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="Spotter App" Description="Find any file and keep your folders tidy" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>
       <Extensions>
         <desktop:Extension Category="windows.startupTask" Executable="SpotterSignIn.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="SpotterSignIn" Enabled="false" DisplayName="Spotter"/>
+          <desktop:StartupTask TaskId="SpotterSignIn" Enabled="false" DisplayName="Spotter App"/>
         </desktop:Extension>
       </Extensions>
     </Application>

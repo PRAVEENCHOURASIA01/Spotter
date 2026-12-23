@@ -27,6 +27,26 @@ $documents = [Environment]::GetFolderPath('MyDocuments')
 New-Item -ItemType Directory -Force "$env:APPDATA/Tidy Downloads", $downloads, $documents | Out-Null
 @{ rules = @{ pdf = $documents }; wait = 0; background = $true } | ConvertTo-Json | Set-Content "$env:APPDATA/Tidy Downloads/settings.json"
 
+# Sample files, so the pictures for the Store page show the app in use.
+$pictures = [Environment]::GetFolderPath('MyPictures')
+Copy-Item docs/demo/preview/*.jp*g $downloads
+Copy-Item docs/demo/preview/*.pdf $documents
+Move-Item "$downloads/Forest morning.jpg", "$downloads/Desert wallpaper.jpg" $pictures
+function New-Sample($path, $size, $days) {
+  $file = [IO.File]::Create($path)
+  $file.SetLength($size)
+  $file.Close()
+  $time = (Get-Date).AddDays(-$days)
+  [IO.File]::SetCreationTime($path, $time)
+  [IO.File]::SetLastWriteTime($path, $time)
+}
+New-Sample "$downloads/Resume.docx" 48KB 0
+New-Sample "$downloads/Monthly budget.xlsx" 64KB 1
+New-Sample "$downloads/Voice note.m4a" 1300KB 3
+New-Sample "$downloads/Holiday clip.mp4" 640MB 5
+New-Sample "$downloads/Photos backup.zip" 420MB 200
+New-Sample "$downloads/Video editor.msi" 310MB 90
+
 Copy-Item out/Upload-to-Store.msix "$temp/first.msix"
 Install-Signed "$temp/first.msix"
 $app = Get-AppxPackage | Where-Object InstallLocation -Like '*Spotter*'
@@ -45,12 +65,39 @@ Open-App
 Wait-For 'the window' { Get-Window }
 Wait-For 'the background helper' { @(Get-Process Spotter).Count -ge 2 }
 Wait-For 'starting at sign-in to be on' { (Get-ItemProperty $task -ErrorAction Ignore).State -eq 2 }
-Start-Sleep 8
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-$image.Save((Join-Path $pwd 'store.png'))
+
+# Pictures for the Store page. It wants at least 1366 x 768, which is more than this computer's screen starts with.
+Set-DisplayResolution -Width 1920 -Height 1080 -Force
+Start-Sleep 5
+Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace Win -Name Api -MemberDefinition @'
+public struct Point { public int X, Y; }
+public struct Area { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool draw);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int what, out Area area, int size);
+'@
+$window = (Get-Window).MainWindowHandle
+[Win.Api]::MoveWindow($window, 150, 60, 1500, 900, $true) | Out-Null
+[Win.Api]::SetForegroundWindow($window) | Out-Null
+$corner = New-Object Win.Api+Point
+[Win.Api]::ClientToScreen($window, [ref]$corner) | Out-Null
+$area = New-Object Win.Api+Area
+[Win.Api]::DwmGetWindowAttribute($window, 9, [ref]$area, 16) | Out-Null
+# How far down the side list each page is.
+$pages = [ordered]@{ recent = 39; downloads = 69; cleanup = 354; duplicates = 384; pdf = 415 }
+foreach ($page in $pages.Keys) {
+  [Win.Api]::SetCursorPos($corner.X + 100, $corner.Y + $pages[$page]) | Out-Null
+  2, 4 | ForEach-Object { [Win.Api]::mouse_event($_, 0, 0, 0, [UIntPtr]::Zero) }
+  [Win.Api]::SetCursorPos(1910, 500) | Out-Null
+  Start-Sleep 5
+  $image = New-Object System.Drawing.Bitmap ($area.Right - $area.Left), ($area.Bottom - $area.Top)
+  [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Left, $area.Top, 0, 0, $image.Size)
+  $image.Save((Join-Path $pwd "store-$page.png"))
+}
 
 (Get-Window).CloseMainWindow() | Out-Null
 Wait-For 'the window to close' { -not (Get-Window) }

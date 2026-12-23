@@ -82,13 +82,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: ./build/windows/store/test.ps1
+      - name: Check the package with Microsoft's kit
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: powershell
+        run: |
+          & 'C:/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe' reset | Out-Null
+          & 'C:/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe' test -appxpackagepath "$pwd/out/Upload-to-Store.msix" -reportoutputpath "$pwd/kit.xml"
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with:
           name: screenshot
           path: |
             windows.png
-            store.png
+            kit.xml
+            store-*.png
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
