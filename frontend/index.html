@@ -18,6 +18,8 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><path d="M5 5h5v5H5zm9 0h5v5h-5zM5 14h5v5H5zm9 0h5v5h-5z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13.500 1.500v9h9zM10.500 22.500v-9h-9z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.500 6.500 11 11m0-11-11 11"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.500 5.500-6.500 6.500 6.500 6.500"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.500 5.500 6.500 6.500-6.500 6.500"/></symbol>
@@ -40,6 +42,11 @@
 </svg>
 
 <aside class="glass">
+  <div id="lights" hidden>
+    <button id="quit" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    <button id="minimise" title="Minimize" aria-label="Minimize"><svg><use href="#i-minus"/></svg></button>
+    <button id="shrink" title="Leave full screen" aria-label="Leave full screen"><svg><use href="#i-shrink"/></svg></button>
+  </div>
   <nav id="nav" aria-label="Folders"></nav>
   <button id="update" hidden><b></b><span>See how to get it</span></button>
   <button id="support" hidden><svg><use href="#i-heart"/></svg><span>Support this app</span></button>

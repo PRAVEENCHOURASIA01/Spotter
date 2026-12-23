@@ -865,6 +865,21 @@ window.onfocus = async () => {
   await released();
   if (api && idle() && !choosing()) load();
 };
+// In full screen macOS hides its window buttons until the pointer touches the top, so the app shows its own.
+// A window can keep its size when it goes full screen, so a resize alone doesn't tell.
+let looked = 0;
+async function showLights() {
+  looked = Date.now();
+  $("lights").hidden = view.system !== "darwin" || !await window.runtime?.WindowIsFullscreen?.();
+}
+// The change takes about a second.
+const watchLights = () => [0, 400, 1000, 2000].forEach(ms => setTimeout(showLights, ms));
+addEventListener("resize", watchLights);
+addEventListener("pointermove", () => { if (Date.now() - looked > 500) showLights(); }, { passive: true });
+$("quit").onclick = () => window.runtime.Quit();
+$("shrink").onclick = () => { window.runtime.WindowUnfullscreen(); watchLights(); };
+// macOS can't minimise a window in full screen. Hiding the app also leaves only its icon in the Dock, and a click there brings it back.
+$("minimise").onclick = () => window.runtime.Hide();
 const idle = () => !busy && !viewing && !$("confirm").open && !$("rename").open && $("menu").hidden && !document.body.classList.contains("dragging");
 // Redrawing would close a menu the user has just opened.
 let picking = 0;
@@ -876,6 +891,7 @@ async function start() {
   if (!api) return setTimeout(start, 50);
   await load();
   if (window.runtime) $("search").focus();
+  showLights();
   const version = await api.NewVersion();
   $("update").hidden = !version;
   $("update").firstChild.textContent = `Version ${version} is out`;
