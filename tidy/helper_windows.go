@@ -16,12 +16,7 @@ const startupKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 var helperName = "Tidy Downloads"
 
 func startWithComputer(program string, changed, running bool) error {
-	key, _, err := registry.CreateKey(registry.CURRENT_USER, startupKey, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer key.Close()
-	if err := key.SetStringValue(helperName, windows.ComposeCommandLine(append([]string{program}, helperArgs...))); err != nil {
+	if err := addToStartup(program); err != nil {
 		return err
 	}
 	if running && !changed {
@@ -35,7 +30,22 @@ func startWithComputer(program string, changed, running bool) error {
 	return command.Process.Release()
 }
 
+func addToStartup(program string) error {
+	if FromStore() {
+		return startAtSignIn(true)
+	}
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, startupKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer key.Close()
+	return key.SetStringValue(helperName, windows.ComposeCommandLine(append([]string{program}, helperArgs...)))
+}
+
 func stopWithComputer() error {
+	if FromStore() {
+		return startAtSignIn(false)
+	}
 	key, err := registry.OpenKey(registry.CURRENT_USER, startupKey, registry.SET_VALUE)
 	if err != nil {
 		return err

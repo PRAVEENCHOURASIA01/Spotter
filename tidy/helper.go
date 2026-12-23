@@ -48,17 +48,23 @@ func (a *Auto) Help(ctx context.Context) error {
 	if err := os.MkdirAll(a.Folder, 0o700); err != nil {
 		return err
 	}
+	program, err := thisProgram()
+	if err != nil {
+		return err
+	}
+	version, missing := programVersion(program), 0
+	if FromStore() {
+		// The Store puts each version in a new folder, and at sign-in Windows starts the new one before the app has been opened.
+		if _, err := a.update(func(s *settings) error { s.Helper, s.Version = program, version; return nil }); err != nil {
+			return err
+		}
+	}
 	// After an update the old helper is still there until it notices.
 	unlock, err := lock(a.path("helper.lock"), 2*time.Minute)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	program, err := thisProgram()
-	if err != nil {
-		return err
-	}
-	version, missing := programVersion(program), 0
 	a.work(ctx, func() bool {
 		for ctx.Err() == nil {
 			s, err := a.load()
@@ -71,7 +77,10 @@ func (a *Auto) Help(ctx context.Context) error {
 			}
 			// An update removes the old app for a moment, so only a longer absence means it was deleted.
 			if missing++; missing > 6 {
-				stopWithComputer()
+				// After a Store update this would switch off the new version too. Windows clears up after a Store app itself.
+				if !FromStore() {
+					stopWithComputer()
+				}
 				return false
 			}
 			time.Sleep(a.Every)
@@ -137,8 +146,9 @@ func programVersion(program string) string {
 
 func thisProgram() (string, error) {
 	program, err := os.Executable()
-	if err != nil {
-		return "", err
+	// Windows doesn't let apps look into the folder that holds the Store apps, so following links fails there.
+	if err != nil || FromStore() {
+		return program, err
 	}
 	return filepath.EvalSymlinks(program)
 }

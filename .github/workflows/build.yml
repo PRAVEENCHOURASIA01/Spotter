@@ -41,6 +41,10 @@ jobs:
           wails build -clean -platform windows/amd64
           mkdir out
           cp "build/bin/Spotter.exe" out/Spotter-Windows.exe
+      - name: Pack for the Microsoft Store
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build/windows/store/pack.ps1
       - name: Open the Windows app
         if: runner.os == 'Windows'
         shell: pwsh
@@ -61,11 +65,17 @@ jobs:
           $image.Save((Join-Path $pwd 'windows.png'))
           if ($app.HasExited -or $app.MainWindowTitle -ne 'Spotter') { throw "The window did not open" }
           Stop-Process -Id $app.Id
+      - name: Install and use the Store version
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build/windows/store/test.ps1
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with:
           name: screenshot
-          path: windows.png
+          path: |
+            windows.png
+            store.png
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}

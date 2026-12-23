@@ -57,6 +57,7 @@ type App struct {
 
 type View struct {
 	System      string       `json:"system"`
+	Store       bool         `json:"store"`
 	FileManager string       `json:"fileManager"`
 	Trash       string       `json:"trash"`
 	Files       []tidy.File  `json:"files"`
@@ -76,7 +77,7 @@ func (a *App) Load() (View, error) {
 			places = append(places, place)
 		}
 	}
-	return View{goruntime.GOOS, tidy.FileManager, tidy.Trash, files, places, folders, pdf.PhotoFormats}, explain(err, "Downloads")
+	return View{goruntime.GOOS, tidy.FromStore(), tidy.FileManager, tidy.Trash, files, places, folders, pdf.PhotoFormats}, explain(err, "Downloads")
 }
 
 func (a *App) Move(names []string, folder string) (tidy.Result, error) {
@@ -227,6 +228,10 @@ func (a *App) FolderSize(name string) int64 {
 }
 
 func (a *App) NewVersion() string {
+	// The Store updates its apps itself.
+	if tidy.FromStore() {
+		return ""
+	}
 	return tidy.NewVersion(releases, version())
 }
 

@@ -184,7 +184,7 @@ function drawNav() {
     }),
     el("h2", { textContent: "Tools" }),
     item("automatic", pages.automatic, null, icon("auto")), item("cleanup", pages.cleanup, null, icon("clean")), item("duplicates", "Duplicates", twins && extras().length, icon("copies")), item("tools", pages.tools, null, icon("pdf")));
-  $("support").hidden = !upi;
+  $("support").hidden = !upi || view.store;
   open === "support" ? $("support").setAttribute("aria-current", "page") : $("support").removeAttribute("aria-current");
   if (!folders.length) return;
   $("nav").append(el("h2", { textContent: "Virtual folders" }));
@@ -751,7 +751,8 @@ async function load() {
   const before = edits;
   const [next, problem] = await api.Load().then(found => [found, ""], error => [{ ...view, files: [] }, String(error)]);
   const automatic = await api.Automatic().catch(() => auto);
-  const support = upi ? await api.Support().catch(() => thanks) : thanks;
+  // The Microsoft Store allows donations only through a payment service, not with a UPI code.
+  const support = upi && !next.store ? await api.Support().catch(() => thanks) : thanks;
   // Redrawing between pressing and letting go would lose the click.
   await released();
   if (mine !== loads) return;
