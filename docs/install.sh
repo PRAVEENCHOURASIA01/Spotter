@@ -15,7 +15,7 @@ ours() {
 }
 
 download() {
-  local from="https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest/download/$1"
+  local from="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/$1"
   echo "Downloading Spotter..."
   # Many Linux systems come with only one of these.
   if command -v curl >/dev/null; then
