@@ -2,20 +2,20 @@
 
 A free app for Mac, Windows and Linux that finds any file by name, shows what is new, sorts your Downloads into folders by type, moves files where you want them (by itself, if you like), clears out what you no longer need, and does everyday PDF jobs without uploading anything.
 
-It used to be called Tidy Downloads. The addresses of this page and the website keep the old name, so installed copies can still find new versions.
+It used to be called Tidy Downloads.
 
-**Get it:** https://praveenchourasia01.github.io/tidy-downloads/
+**Get it:** https://praveenchourasia01.github.io/Spotter/
 
 On a Mac, paste this into Terminal. Run it again to update.
 
 ```bash
-curl -fsSL https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
+curl -fsSL https://praveenchourasia01.github.io/Spotter/install.sh | bash
 ```
 
 On Linux, paste this into a terminal. Run it again to update. Without `wget`, use the line above, which does the same.
 
 ```bash
-wget -qO- https://praveenchourasia01.github.io/tidy-downloads/install.sh | bash
+wget -qO- https://praveenchourasia01.github.io/Spotter/install.sh | bash
 ```
 
 It needs a 64-bit Intel or AMD computer with Ubuntu 22.04, Debian 12, or another system from 2022 or later.
