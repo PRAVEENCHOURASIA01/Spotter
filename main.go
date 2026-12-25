@@ -36,8 +36,8 @@ var assets embed.FS
 var project []byte
 
 const (
-	releases = "https://github.com/PRAVEENCHOURASIA01/tidy-downloads/releases/latest"
-	website  = "https://praveenchourasia01.github.io/tidy-downloads/#open"
+	releases = "https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest"
+	website  = "https://praveenchourasia01.github.io/Spotter/#open"
 )
 
 type App struct {
