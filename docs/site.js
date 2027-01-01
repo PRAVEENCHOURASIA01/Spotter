@@ -8,16 +8,17 @@ const next = document.getElementById("next");
 const titles = { mac: "Install it on your Mac", windows: "Using the Windows download", linux: "Install it on Linux" };
 for (const id in titles) {
   document.getElementById(id).onclick = event => {
-    if (id === "linux") event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const steps = document.getElementById(id + "-steps").cloneNode(true);
     steps.querySelectorAll(".copy").forEach(button => button.textContent = "Copy");
     document.getElementById("next-title").textContent = titles[id];
     document.getElementById("next-steps").replaceChildren(...steps.children);
-    next.showModal();
+    if (typeof next.showModal === "function") next.showModal();
+    else next.setAttribute("open", "");
     next.scrollTop = 0;
   };
 }
-next.lastElementChild.onclick = () => next.close();
+next.lastElementChild.onclick = () => typeof next.close === "function" ? next.close() : next.removeAttribute("open");
 document.addEventListener("click", async event => {
   if (!event.target.matches(".copy")) return;
   const code = event.target.previousElementSibling;

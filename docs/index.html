@@ -23,9 +23,9 @@
       <h1>Find any file. Keep Downloads tidy.</h1>
       <p>Type part of a name and there it is, whichever folder it's in. And everything you've downloaded is sorted by type, ready to move where it belongs.</p>
       <div class="buttons">
-        <a class="button" id="mac" href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Mac.zip">Download for Mac</a>
-        <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Windows.exe">Windows x64 · portable</a>
-        <a class="button" id="linux" href="#linux-steps">Linux x64 options</a>
+        <a class="button" id="mac" href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Mac.dmg">Download for Mac</a>
+        <a class="button" id="windows" href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Windows-setup.exe">Windows x64 setup</a>
+        <a class="button" id="linux" href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Linux-amd64.deb">Linux x64 · DEB</a>
       </div>
       <p class="small">Free, with no account. Needs macOS 13, Windows 10 or Ubuntu 22.04, or newer. <a href="#open">See how to install it</a></p>
     </div>
@@ -142,21 +142,25 @@
 
   <section id="open">
     <h2>Installing it</h2>
+    <p>Updating an older copy? Turn off background sorting and quit first. Version 0.5.0 may miss updates. Download again here, open the new copy and check your rules before turning sorting back on.</p>
+    <p>For removal, use Installed apps on Windows, Trash on Mac or your software manager for the DEB. Keep your settings for future use. <a href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/SHA256SUMS">Verify the download</a>.</p>
     <p>Spotter is free and open source, so you can <a href="https://github.com/PRAVEENCHOURASIA01/Spotter">read all of its code</a> first.</p>
     <div class="systems">
       <div id="mac-steps">
         <h3>On a Mac</h3>
-        <p>For Intel and Apple silicon on macOS 13 or later. Expand the ZIP and drag Spotter to Applications. Open it from there.</p>
+        <p>For Intel and Apple silicon on macOS 13 or later. Open the DMG, drag Spotter into Applications and open it there. <a href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Mac.zip">Prefer a ZIP?</a></p>
         <p>This build has no Apple Developer ID. If you trust this download and macOS cannot verify the developer, check System Settings → Privacy &amp; Security for Open Anyway. Stop if the file is damaged, flagged as harmful or blocked by policy.</p>
         <p>Allow access only to folders you want Spotter to use.</p>
       </div>
       <div id="windows-steps">
         <h3>On Windows 10 or 11 · x64</h3>
-        <p>Move the EXE to a permanent folder before opening it or enabling background tasks. Stay online if WebView2 needs to be installed.</p>
+        <p>Run Spotter-Windows-setup.exe and follow the steps. Open Spotter from Start. No administrator account is required for Spotter itself. Stay online if WebView2 needs to be installed.</p>
         <p>This file is unsigned. If you trust the source, More info may offer Run anyway for an unfamiliar app. Stop for a threat alert or policy block. Leave protection enabled.</p>
+        <p><a href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Windows.exe">Portable EXE</a> · Move it to a permanent folder before enabling background sorting.</p>
       </div>
       <div id="linux-steps">
-        <h3>Linux x64 · advanced download</h3>
+        <h3>Ubuntu 22.04+ or Debian 12+ · Intel/AMD x64</h3>
+        <p>Open the DEB with your software installer, click Install, then open Spotter from your apps menu. Your system may ask for permission to install dependencies.</p>
         <p><a href="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/Spotter-Linux.tar.gz">Download the archive</a> for Ubuntu 22.04+ or Debian 12+. This is a portable build. It requires GTK 3 and WebKitGTK 4.1.</p>
         <p>Extract both files into a permanent folder. Allow the spotter file to run as a program in Properties, then open it. This method does not add a menu shortcut.</p>
       </div>
@@ -179,6 +183,6 @@
   <button class="button main" autofocus>Got it</button>
 </dialog>
 <footer><p>Spotter is free and open source. It used to be called Tidy Downloads. <a href="https://github.com/PRAVEENCHOURASIA01/Spotter/issues">Report a problem</a> · <a href="privacy.html">Privacy</a></p></footer>
-<script src="site.js"></script>
+<script src="site.js?install=2"></script>
 </body>
 </html>

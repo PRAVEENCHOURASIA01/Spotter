@@ -14,7 +14,7 @@ ours() {
   [ "$(defaults read "$1/Contents/Info" CFBundleIdentifier 2>/dev/null)" = io.github.praveenchourasia01.tidy-downloads ]
 }
 
-download() {
+fetch_asset() {
   local from="https://github.com/PRAVEENCHOURASIA01/Spotter/releases/latest/download/$1"
   echo "Downloading Spotter..."
   # Many Linux systems come with only one of these.
@@ -23,6 +23,15 @@ download() {
   else
     wget -q "$from" -O "$2"
   fi || stop "The download failed. Check your internet connection, then try again."
+}
+
+download() {
+  local expected actual
+  fetch_asset SHA256SUMS "$work/checksums"
+  fetch_asset "$1" "$2"
+  expected="$(awk -v name="$1" '$2 == name {print $1}' "$work/checksums")"
+  if command -v sha256sum >/dev/null; then actual="$(sha256sum "$2")"; else actual="$(shasum -a 256 "$2")"; fi
+  [ "${actual%% *}" = "$expected" ] || stop "Download verification failed. Please try again."
 }
 
 mac() {
@@ -46,15 +55,22 @@ mac() {
 
   mkdir -p "$folder"
   # Copy the new version next to the old one first, so a full disk can't leave you without the app.
-  fresh="$folder/.Spotter.new"
-  rm -rf "$fresh"
-  ditto "$work/Spotter.app" "$fresh" || stop "The app could not be copied to $folder. Nothing was changed. Check your free space, then try again."
-  rm -rf "$app"
-  mv "$fresh" "$app"
-  ! ours "$old" || rm -rf "$old"
-  echo "Installed in $folder. Opening it now."
-  echo "If your Mac asks whether Spotter may look in a folder, click Allow."
-  open "$app"
+  local stage backup
+  stage="$(mktemp -d "$folder/.spotter.XXXXXX")"
+  backup="$stage/previous.app"
+  fresh="$stage/Spotter.app"
+  ditto "$work/Spotter.app" "$fresh" || stop "Could not copy Spotter."
+  codesign --verify --deep --strict "$fresh" || stop "Could not verify the staged copy."
+  if [ -e "$app" ]; then mv "$app" "$backup"; fi
+  if ! mv "$fresh" "$app" || ! open "$app"; then
+    if [ -e "$app" ]; then mv "$app" "$stage/failed.app"; fi
+    if [ -e "$backup" ]; then mv "$backup" "$app"; fi
+    stop "Spotter could not start. Check Privacy & Security and use the DMG."
+  fi
+  if ours "$backup"; then rm -rf "$backup"; fi
+  rmdir "$stage" 2>/dev/null || true
+  echo "Installed in $folder. Allow only the folders you choose."
+
 }
 
 # Prints what this computer lacks to run the program, if anything.
@@ -98,7 +114,7 @@ $lacks"
 
   mkdir -p "$HOME/.local/bin" "$share/applications" "$share/icons/hicolor/512x512/apps"
   # Copy the new version next to the old one first, so a full disk can't leave you without the app.
-  fresh="$HOME/.local/bin/.spotter.new"
+  fresh="$(mktemp "$HOME/.local/bin/.spotter.XXXXXX")"
   cp "$work/spotter" "$fresh" && chmod 755 "$fresh" || stop "The app could not be copied to $HOME/.local/bin. Nothing was changed. Check your free space, then try again."
   mv -f "$fresh" "$program"
   cp "$work/spotter.png" "$share/icons/hicolor/512x512/apps/spotter.png"

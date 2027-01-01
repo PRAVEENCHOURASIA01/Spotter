@@ -35,6 +35,7 @@ if [ "${1:-}" != inside ]; then
   cp build/linux/spotter.png "$HOME/Downloads/photo.png"
   echo sample >"$HOME/Downloads/letter.docx"
   echo "{\"rules\":{\"pdf\":\"$HOME/Documents\"},\"wait\":0,\"background\":true}" >"$HOME/.config/spotter/settings.json"
+  (cd out && sha256sum Spotter-Linux.tar.gz > SHA256SUMS)
   install_app
   exec dbus-run-session -- xvfb-run -a -s "-screen 0 1280x860x24" "$0" inside
 fi
