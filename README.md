@@ -6,19 +6,9 @@ It used to be called Tidy Downloads.
 
 **Get it:** https://praveenchourasia01.github.io/Spotter/
 
-On a Mac, paste this into Terminal. Run it again to update.
+Use the [installation guide](https://praveenchourasia01.github.io/Spotter/#open). Choose macOS 13+ (Intel or Apple silicon), Windows 10/11 x64 or Linux x64 (Ubuntu 22.04+ or Debian 12+). Avoid GitHub's source code archives. If an older copy cannot find updates, download the current version manually.
 
-```bash
-curl -fsSL https://praveenchourasia01.github.io/Spotter/install.sh | bash
-```
-
-On Linux, paste this into a terminal. Run it again to update. Without `wget`, use the line above, which does the same.
-
-```bash
-wget -qO- https://praveenchourasia01.github.io/Spotter/install.sh | bash
-```
-
-It needs a 64-bit Intel or AMD computer with Ubuntu 22.04, Debian 12, or another system from 2022 or later.
+Before upgrading, switch off background sorting and quit. Keep your settings. If switching from a portable copy, remove its shortcut after the new app opens, then enable sorting again. On Windows, use Installed apps for Setup or delete only the portable EXE. On Linux, use the software manager for the DEB.
 
 ## Finding files
 
@@ -53,7 +43,7 @@ Choose a folder for a type of file once, and new downloads of that type move the
 - Every move is listed, and Undo works after you close the app too. A file you bring back is not moved again.
 - To keep working when the window is closed, the app starts a small background copy of itself when you log in. It exists only while you have chosen a folder, and you can switch it off on the same page.
 
-To remove the app on Windows, switch that off first, then delete the file. On a Mac, move the app to the Trash. On Linux, run the line below. The background copy notices and removes itself.
+For portable Windows copies, switch that off first, then delete the file. On a Mac, move the app to the Trash. Only for the legacy Linux script install, use the line below. The background copy notices and removes itself.
 
 ```bash
 rm ~/.local/bin/spotter ~/.local/share/applications/spotter.desktop ~/.local/share/icons/hicolor/512x512/apps/spotter.png

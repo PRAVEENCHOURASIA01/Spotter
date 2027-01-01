@@ -5,10 +5,10 @@ for (const id of [system, system + "-steps"]) {
 }
 document.getElementById(system).classList.add("main");
 const next = document.getElementById("next");
-const titles = { mac: "Install it on your Mac", windows: "Your download has started", linux: "Install it on Linux" };
+const titles = { mac: "Install it on your Mac", windows: "Using the Windows download", linux: "Install it on Linux" };
 for (const id in titles) {
   document.getElementById(id).onclick = event => {
-    if (id !== "windows") event.preventDefault();
+    if (id === "linux") event.preventDefault();
     const steps = document.getElementById(id + "-steps").cloneNode(true);
     steps.querySelectorAll(".copy").forEach(button => button.textContent = "Copy");
     document.getElementById("next-title").textContent = titles[id];
